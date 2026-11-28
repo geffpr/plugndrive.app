@@ -98,6 +98,7 @@ input,select{font-family:'Inter',sans-serif;font-size:13px;}
 .topbar-left{display:flex;align-items:baseline;gap:14px;min-width:0;}
 .topbar-hello{font-size:14px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .topbar-hello:empty{display:none;}
+@media(max-width:900px){.topbar-note{display:none !important;}}
 body.team-mode .cd-actions{display:none !important;}   /* a team member can look at a charger, never control it */
 .topbar-right{display:flex;align-items:center;gap:14px;}
 .avatar{width:30px;height:30px;border-radius:50%;background:var(--blue-light);color:var(--blue-dark);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;}
@@ -1286,7 +1287,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
       <div class="topbar-left"><div class="topbar-title" id="topbar-title">Dashboard</div><span class="topbar-hello" id="topbar-hello"></span></div>
       <div class="topbar-right">
         <button type="button" class="btn btn-sm" id="disp-btn" onclick="openDisplayMode()" style="display:none;" title="Open this page full screen, without the menu, updating by itself">Live screen</button>
-        <div style="font-size:12px;color:var(--text-muted);">Amounts shown per site currency</div>
+        <div class="topbar-note" style="font-size:12px;color:var(--text-muted);">Amounts shown per site currency</div>
         <button type="button" class="bell" id="bell-btn" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg><span class="bell-count" id="bell-count" hidden></span></button>
       </div>
     </div>
