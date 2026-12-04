@@ -5557,11 +5557,17 @@ function updateTariffAlerts(){
     `<b>${missing.length} charger${missing.length>1?'s have':' has'} no tariff.</b> Charges on ${missing.length>1?'them':'it'} are not billed until a tariff is set.<br>${names}`;
   banner.style.display = 'flex';
 }
+// How many charges are running on a charger: one per connector that is charging (a charger with one connector: 1 or 0).
+function chargingNow(c){
+  if(c.status !== 'Charging') return 0;
+  if(c.connectors > 1){ const n = connectorLines(c).filter(k => k.status === 'Charging').length; return n || 1; }
+  return 1;
+}
 function renderDashboard(){
   updateTariffAlerts();
   document.getElementById('kpi-sites').textContent = activeRoots().length;
   document.getElementById('kpi-chargers').textContent = chargers.filter(c=>!isArchivedLoc(c.locationId)).length;
-  document.getElementById('kpi-charging').textContent = chargers.filter(c=>c.status==='Charging').length;
+  document.getElementById('kpi-charging').textContent = chargers.reduce((n,c)=>n+chargingNow(c),0);
   document.getElementById('kpi-attention').textContent = chargers.filter(chargerNeedsAttention).length;
   renderTodo();
 
@@ -5825,7 +5831,7 @@ function renderChargers(){
     });
     const list = Array.from(groups.entries()).map(([key, cs]) => {
       const cl = key === '_none' ? null : clients.find(x => x.id === key);
-      return { key, name: cl ? cl.name : 'No client', cs, hot: cs.filter(c => rank(c) === 1).length, live: cs.filter(c => c.status === 'Charging').length };
+      return { key, name: cl ? cl.name : 'No client', cs, hot: cs.filter(c => rank(c) === 1).length, live: cs.reduce((n, c) => n + chargingNow(c), 0) };
     }).sort((x, y) => (y.hot > 0) - (x.hot > 0) || (y.live > 0) - (x.live > 0) || x.name.localeCompare(y.name));
     list.forEach(g => {
       // A filter is on: the person is looking for something, so never hide the matches in a closed drawer.
