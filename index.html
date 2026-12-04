@@ -5588,6 +5588,20 @@ function renderDashboard(){
     const dormant = chargerState(c) === 'dormant' || chargerState(c) === 'oos';
     const activeSession = c.status === 'Charging' ? sessions.find(s=>s.chargerId===c.id && !s.endedAt) : null;
     const cardholder = activeSession ? users.find(u=>u.id===activeSession.userId) : null;
+    // A charger with several connectors: one line per connector, each with its own status, power and driver.
+    if(c.connectors > 1){
+      return connectorLines(c).map(k => `<tr class="rowlink" style="${problem ? 'background:#fdecea;' : ''}${dormant ? 'opacity:.55;' : ''}" onclick="openCharger('${c.id}')">
+      <td>${escHtml(c.name)} <span style="color:var(--text-secondary);font-size:12.5px;">· Connector ${k.n}${k.type ? ' (' + escHtml(k.type) + ')' : ''}</span></td>
+      <td class="path">${pathOf(c.locationId)}</td>
+      <td>${client ? client.name : '-'}</td>
+      <td>${statusBadge(k.status, c)}</td>
+      <td>${livenessDot(c.lastSeenAt)}${fmtLastSeen(c.lastSeenAt)}</td>
+      <td>${k.status==='Charging' && k.kw != null ? k.kw+' kW' : '-'}</td>
+      <td>${k.who ? escHtml(k.who.name) + (k.who.unit && k.who.unit !== '-' ? ' · ' + escHtml(k.who.unit) : '') + (k.kwh != null ? ' · ' + k.kwh + ' kWh' : '') : '-'}</td>
+      <td>${k.session ? 'In progress' : '-'}</td>
+      <td>${healthBadge(c)}</td>
+    </tr>`).join('');
+    }
     return `<tr class="rowlink" style="${problem ? 'background:#fdecea;' : ''}${dormant ? 'opacity:.55;' : ''}" onclick="openCharger('${c.id}')">
       <td>${c.name}</td>
       <td class="path">${pathOf(c.locationId)}</td>
