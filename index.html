@@ -2946,6 +2946,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
               <div id="cd-map" style="width:100%;height:150px;border-radius:10px;overflow:hidden;margin-bottom:16px;"></div>
               <div class="section-title cd-actions">Actions</div>
               <div class="card card-pad cd-actions" style="display:flex;flex-direction:column;gap:8px;">
+                <div id="cd-conn-pick" style="display:none;"></div>
                 <button class="btn btn-primary btn-block" id="cd-remote-btn" onclick="toggleRemote()"></button>
                 <button class="btn btn-block" onclick="testChargerConnection()">Test connection</button>
                 <button class="btn btn-block" id="cd-refresh-btn" onclick="refreshChargerStatus()">Refresh status</button>
@@ -4924,13 +4925,14 @@ function refreshChargerDetailLive(){
   const st = document.getElementById('cd-status'); if(st) st.innerHTML = statusBadge(c.status, c);
   const os = document.getElementById('cd-ocpp-status'); if(os && c.ocppStatus) os.textContent = c.ocppStatus;
   const ls = document.getElementById('cd-last-seen'); if(ls && c.lastSeenAt) ls.textContent = fmtLastSeen(c.lastSeenAt);
+  renderActConn(c);
   // The button is left alone while a remote command is in progress ("Sending command…").
   const btn = document.getElementById('cd-remote-btn');
   const stable = ['Remote stop charging','Remote start charging','Charger unavailable'];
   if(btn && stable.includes(btn.textContent.trim())){
     btn.disabled = false;
-    if(c.status==='Charging'){ btn.textContent='Remote stop charging'; btn.className='btn btn-danger btn-block'; }
-    else if(c.status==='Available'){ btn.textContent='Remote start charging'; btn.className='btn btn-primary btn-block'; }
+    if(actStatus(c)==='Charging'){ btn.textContent='Remote stop charging'; btn.className='btn btn-danger btn-block'; }
+    else if(actStatus(c)==='Available'){ btn.textContent='Remote start charging'; btn.className='btn btn-primary btn-block'; }
     else { btn.textContent='Charger unavailable'; btn.className='btn btn-block'; btn.disabled=true; }
   }
   const tb = document.getElementById('cd-sessions');
@@ -5765,6 +5767,45 @@ function connectorLines(c){
   }
   return out;
 }
+// Charger with several connectors: the start, stop and release-cable buttons apply to the connector chosen here.
+let actConn = 1, actConnFor = null;
+function actConnSel(c){
+  if(!(c && c.connectors > 1)) return null;
+  if(actConnFor !== c.id || !(actConn >= 1 && actConn <= c.connectors)){
+    const l = connectorLines(c);
+    const pick = l.find(k => k.status === 'Charging') || l.find(k => k.status === 'Available') || l[0];
+    actConn = pick.n; actConnFor = c.id;
+  }
+  return actConn;
+}
+function actStatus(c){
+  const n = actConnSel(c);
+  if(!n || c.status === 'Offline') return c.status;
+  const k = connectorLines(c).find(x => x.n === n);
+  return k ? k.status : c.status;
+}
+function setRemoteBtn(c){
+  const btn = document.getElementById('cd-remote-btn'); if(!btn) return;
+  const st = actStatus(c);
+  btn.disabled = false;
+  if(st==='Charging'){ btn.textContent='Remote stop charging'; btn.className='btn btn-danger btn-block'; }
+  else if(st==='Available'){ btn.textContent='Remote start charging'; btn.className='btn btn-primary btn-block'; }
+  else { btn.textContent='Charger unavailable'; btn.className='btn btn-block'; btn.disabled=true; }
+}
+function pickActConn(n){
+  const c = chargers.find(x=>x.id===currentChargerId); if(!c) return;
+  actConn = n; actConnFor = c.id;
+  renderActConn(c); setRemoteBtn(c);
+}
+function renderActConn(c){
+  const el = document.getElementById('cd-conn-pick'); if(!el) return;
+  const sel = actConnSel(c);
+  if(!sel){ el.style.display = 'none'; el.innerHTML = ''; return; }
+  const lines = connectorLines(c);
+  el.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px;">Apply to</div><div style="display:flex;gap:6px;">' + lines.map(k =>
+    `<button type="button" class="btn ${k.n === sel ? 'btn-primary' : ''}" style="flex:1;" onclick="pickActConn(${k.n})">Connector ${k.n}<span style="display:block;font-size:11px;font-weight:400;opacity:.85;">${escHtml(k.status)}</span></button>`).join('') + '</div>';
+  el.style.display = 'block';
+}
 function renderChargers(){
   document.getElementById('chargers-list-view').style.display='block';
   document.getElementById('charger-detail-view').style.display='none';
@@ -6088,6 +6129,7 @@ function renderChargerDetail(){
   renderChargerPublicInfo(c);
   renderChargerPowerEdit(c);
   renderChargerConnectors(c);
+  renderActConn(c);
   renderChargerAdminOnlySections();
   closeRemoteStartPicker();
   const root = rootOf(c.locationId);
@@ -6100,8 +6142,8 @@ function renderChargerDetail(){
   }
   const btn = document.getElementById('cd-remote-btn');
   btn.disabled = false;
-  if(c.status==='Charging'){ btn.textContent='Remote stop charging'; btn.className='btn btn-danger btn-block'; }
-  else if(c.status==='Available'){ btn.textContent='Remote start charging'; btn.className='btn btn-primary btn-block'; }
+  if(actStatus(c)==='Charging'){ btn.textContent='Remote stop charging'; btn.className='btn btn-danger btn-block'; }
+  else if(actStatus(c)==='Available'){ btn.textContent='Remote start charging'; btn.className='btn btn-primary btn-block'; }
   else { btn.textContent='Charger unavailable'; btn.className='btn btn-block'; btn.disabled=true; }
   const rows = sessions.filter(s=>s.chargerId===c.id && s.endedAt).slice(0,10);
   document.getElementById('cd-sessions').innerHTML = rows.length ? rows.map(s=>{
@@ -6115,6 +6157,16 @@ function renderChargerDetail(){
 // Who is charging on this charger right now (the recent sessions table below only lists finished ones).
 function renderChargerLiveSession(c){
   const el = document.getElementById('cd-live-session'); if(!el || !c) return;
+  if(c.connectors > 1){
+    const cards = connectorLines(c).filter(k => k.session).map(k => {
+      const who = k.who ? k.who.name + (k.who.unit && k.who.unit !== '-' ? ' · ' + k.who.unit : '') : '';
+      const t = k.session.startedAt ? new Date(k.session.startedAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
+      const bits = ['Connector ' + k.n, t ? 'Started at ' + t : '', payLabel(k.session), k.session.liveKwh != null ? Number(k.session.liveKwh).toFixed(2) + ' kWh so far' : '', k.kw != null && k.status === 'Charging' ? k.kw + ' kW' : ''].filter(Boolean).map(bEsc).join(' · ');
+      return `<div class="card card-pad" style="margin-bottom:10px;"><div style="font-weight:600;font-size:15px;">${bEsc(who)}</div><div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${bits}</div></div>`;
+    });
+    el.innerHTML = cards.length ? '<div class="section-title">Charging now</div>' + cards.join('') : '';
+    return;
+  }
   const s = c.status === 'Charging' ? activeSessionFor(c.id) : null;
   if(!s){ el.innerHTML = ''; return; }
   const u = users.find(x=>x.id===s.userId);
@@ -6322,7 +6374,7 @@ async function regenerateChargerPassword(){
 
 async function toggleRemote(){
   const c = chargers.find(x=>x.id===currentChargerId);
-  if(c.status === 'Available'){
+  if(actStatus(c) === 'Available'){
     // Starting needs to know WHO is charging (a real cardholder's UID),
     // so we ask for it instead of sending an anonymous command.
     openRemoteStartPicker();
@@ -6334,7 +6386,7 @@ async function toggleRemote(){
   btn.textContent = 'Sending command…';
 
   const { data, error } = await sb.functions.invoke('remote-control', {
-    body: { chargerId: c.id, action: 'stop' }
+    body: { chargerId: c.id, action: 'stop', ...(actConnSel(c) ? { connectorId: actConnSel(c) } : {}) }
   });
 
   if(error || data?.error){
@@ -6425,7 +6477,7 @@ async function confirmRemoteStart(){
   btn.textContent = 'Starting…';
 
   const { data, error } = await sb.functions.invoke('remote-control', {
-    body: { chargerId: c.id, action: 'start', idTag: rspFoundCard.uid }
+    body: { chargerId: c.id, action: 'start', idTag: rspFoundCard.uid, ...(actConnSel(c) ? { connectorId: actConnSel(c) } : {}) }
   });
   if(error || data?.error){
     errEl.textContent = 'Could not reach the charger: ' + (data?.error || error.message);
@@ -6474,9 +6526,10 @@ function chargerMaint(action){
   const t = MAINT_TEXT[action];
   const busy = c.status === 'Charging';
   const extra = (busy && action !== 'unlock') ? ' A charge is running on this charger right now, so it cannot be restarted until it is stopped.' : '';
-  showModal(t[0], t[1] + extra, async ()=>{
+  const cn = action === 'unlock' ? actConnSel(c) : null;   // several connectors: release the cable of the chosen one
+  showModal(t[0] + (cn ? ' (Connector ' + cn + ')' : ''), t[1] + extra, async ()=>{
     closeModal();
-    const { data, error } = await sb.functions.invoke('remote-control', { body: { chargerId: c.id, action } });
+    const { data, error } = await sb.functions.invoke('remote-control', { body: { chargerId: c.id, action, ...(cn ? { connectorId: cn } : {}) } });
     let msg = data && data.error;
     if(!msg && error){ try { const b = await error.context.json(); msg = b && b.error; } catch(e) { msg = error.message; } }
     if(msg){
