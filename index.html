@@ -2886,6 +2886,16 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                   <tr><td style="color:var(--text-muted);">OCPP version</td><td id="cd-ocpp" style="text-align:right;"></td></tr>
                   <tr><td style="color:var(--text-muted);">Vendor / model</td><td id="cd-model" style="text-align:right;"></td></tr>
                   <tr><td style="color:var(--text-muted);">Connector</td><td id="cd-connector" style="text-align:right;"></td></tr>
+                  <tr id="cd-nconn-row" style="display:none;"><td style="color:var(--text-muted);">Connectors</td><td style="text-align:right;">
+                    <span id="cd-nconn"></span>
+                    <a href="#" id="cd-nconn-edit" onclick="startEditConnectors();return false;" style="margin-left:6px;display:none;">Edit</a>
+                    <span id="cd-nconn-editor" style="display:none;">
+                      <select id="cd-nconn-select" style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;"><option value="1">1</option><option value="2">2</option></select>
+                      <a href="#" onclick="saveConnectors();return false;" style="margin-left:6px;">Save</a>
+                      <a href="#" onclick="cancelEditConnectors();return false;" style="margin-left:6px;">Cancel</a>
+                    </span>
+                    <div id="cd-nconn-note" style="font-size:11px;margin-top:3px;"></div>
+                  </td></tr>
                   <tr><td style="color:var(--text-muted);">Max power</td><td style="text-align:right;">
                     <span id="cd-power"></span>
                     <a href="#" id="cd-power-edit" onclick="startEditPower();return false;" style="margin-left:6px;display:none;">Edit</a>
@@ -2989,9 +2999,25 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                 <label>Location</label>
                 <select id="new-charger-location" onchange="refreshNewChargerPublic()"></select>
               </div>
+              <div class="form-row" id="new-charger-nconn-row" style="display:none;">
+                <label>Number of connectors</label>
+                <select id="new-charger-nconn" onchange="refreshNewChargerConnectors()">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                </select>
+                <div class="field-hint">A charger with two sockets is one charger. Drivers choose the connector they are plugged into.</div>
+              </div>
               <div class="form-row">
-                <label>Connector type</label>
+                <label id="new-charger-connector-label">Connector type</label>
                 <select id="new-charger-connector">
+                  <option>Type 2</option>
+                  <option>CCS2</option>
+                  <option>CHAdeMO</option>
+                </select>
+              </div>
+              <div class="form-row" id="new-charger-connector2-row" style="display:none;">
+                <label>Connector 2 type</label>
+                <select id="new-charger-connector2">
                   <option>Type 2</option>
                   <option>CCS2</option>
                   <option>CHAdeMO</option>
@@ -3004,7 +3030,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                   <option value="7.4"></option><option value="11"></option><option value="22"></option><option value="50"></option>
                   <option value="60"></option><option value="120"></option><option value="150"></option><option value="180"></option><option value="350"></option>
                 </datalist>
-                <div class="field-hint">Used for the site capacity check and for the upfront amount on the public payment page (50 kW and above count as fast chargers).</div>
+                <div class="field-hint">Used for the site capacity check and for the upfront amount on the public payment page (50 kW and above count as fast chargers).<span id="new-charger-power-shared" style="display:none;"> With two connectors, enter the total power of the charger: it is shared between the connectors when both are in use.</span></div>
                 <div id="new-charger-power-error" style="color:var(--red,#c0392b);font-size:12px;margin-top:4px;"></div>
               </div>
               <div class="form-row">
@@ -4775,9 +4801,9 @@ let tariffs = [];
 let clients = [];
 
 function mapLocation(l){ return {id:l.id, name:l.name, type:l.type, parentId:l.parent_id, city:l.city, address:l.address, capacityKVA:l.capacity_kva, currency:l.currency, clientId:l.client_id, timezone:l.timezone, contactName:l.contact_name, contactPhone:l.contact_phone, contactEmail:l.contact_email, status:l.status, code:l.code, loadManagementEnabled:l.load_management_enabled, latitude:l.latitude, longitude:l.longitude, siteDescription:l.site_description, accessMode:l.access_mode, hostPhone:l.host_phone, openingHours:l.opening_hours||null, ocpiPublish:!!l.ocpi_publish}; }
-function mapCharger(c){ return {id:c.id, locationId:c.location_id, name:c.name, ocppId:c.ocpp_id, vendor:c.vendor, connector:c.connector, powerKW:c.power_kw, ocpp:c.ocpp_version, status:c.status, currentKW:c.current_kw, ocppPassword:c.ocpp_password, lastSeenAt:c.last_seen_at, ocppStatus:c.ocpp_status, listedPublicly:c.listed_publicly, loadPriority:!!c.load_priority, outOfService:!!c.out_of_service, oosReason:c.out_of_service_reason||'', oosAt:c.out_of_service_at||null, oosBy:c.out_of_service_by||''}; }
+function mapCharger(c){ return {id:c.id, locationId:c.location_id, name:c.name, ocppId:c.ocpp_id, vendor:c.vendor, connector:c.connector, powerKW:c.power_kw, ocpp:c.ocpp_version, status:c.status, currentKW:c.current_kw, ocppPassword:c.ocpp_password, lastSeenAt:c.last_seen_at, ocppStatus:c.ocpp_status, listedPublicly:c.listed_publicly, loadPriority:!!c.load_priority, outOfService:!!c.out_of_service, oosReason:c.out_of_service_reason||'', oosAt:c.out_of_service_at||null, oosBy:c.out_of_service_by||'', connectors:Number(c.connectors)>1?Number(c.connectors):1, connectorTypes:Array.isArray(c.connector_types)?c.connector_types:null, connectorStatus:c.connector_status||null, connectorsKnown:(c.connectors!==undefined && c.connector_types!==undefined), announcedConnectors:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='NumberOfConnectors'):null; const n=k?Number(k.value):0; return n>0?n:0; })()}; }
 function isWebSession(s){ return !!s && s.payment === 'QR code'; }   // started from the charge page by a web customer
-function mapSession(s){ return {id:s.id, chargerId:s.charger_id, userId:s.user_id, rfidCardId:s.rfid_card_id, kwh:s.kwh, cost:s.cost, currency:s.currency, startedAt:s.started_at, endedAt:s.ended_at, paymentStatus:s.payment_status, payment:s.payment_method, groupId:s.access_group_id, groupMode:s.group_pricing_mode, groupPercent:s.group_discount_percent, offered:s.offered_value, liveKwh:s.live_kwh, liveCost:s.live_cost}; }
+function mapSession(s){ return {id:s.id, chargerId:s.charger_id, userId:s.user_id, rfidCardId:s.rfid_card_id, kwh:s.kwh, cost:s.cost, currency:s.currency, startedAt:s.started_at, endedAt:s.ended_at, paymentStatus:s.payment_status, payment:s.payment_method, groupId:s.access_group_id, groupMode:s.group_pricing_mode, groupPercent:s.group_discount_percent, offered:s.offered_value, liveKwh:s.live_kwh, liveCost:s.live_cost, connectorId:s.connector_id||null}; }
 // How a session was paid, in words. The stored payment_method stays 'QR code' / 'RFID card' (the reports count on it);
 // this label adds how the access was granted (free group, group discount).
 function payLabel(s){
@@ -5695,6 +5721,30 @@ function resetFilters(page){
   s.render();
 }
 
+// ---------- Chargers with several connectors ----------
+// What the charger last said about each connector: {"1":{"status":"Charging","kw":11},"2":{...}} (a bare status string is also read).
+function connectorStatusInternal(ocpp){
+  return ({Available:'Available',Preparing:'Available',Charging:'Charging',SuspendedEV:'Charging',SuspendedEVSE:'Charging',Finishing:'Available',Reserved:'Available',Unavailable:'Offline',Faulted:'Faulted'})[ocpp] || 'Available';
+}
+function whoIsCharging(s){
+  if(!s) return null;
+  const u = users.find(x=>x.id===s.userId);
+  if(u) return {name:u.name, unit:u.unit};
+  if(isWebSession(s)) return {name:'Web customer', unit:'-'};
+  return s.userId ? {name:'Roaming driver', unit:'other network'} : {name:'Remote start', unit:'-'};
+}
+function connectorLines(c){
+  const out = [];
+  for(let n = 1; n <= c.connectors; n++){
+    const raw = c.connectorStatus ? c.connectorStatus[String(n)] : null;
+    const ocpp = raw && typeof raw === 'object' ? raw.status : raw;
+    const kw = raw && typeof raw === 'object' && raw.kw != null ? Number(raw.kw) : null;
+    const s = sessions.find(x => x.chargerId === c.id && !x.endedAt && x.connectorId === n) || null;
+    const status = c.status === 'Offline' ? 'Offline' : (ocpp ? connectorStatusInternal(ocpp) : (s ? 'Charging' : c.status));
+    out.push({n, type: c.connectorTypes && c.connectorTypes[n-1] || (n === 1 ? c.connector : ''), status, kw, session: s, who: whoIsCharging(s), kwh: s && s.liveKwh != null ? Number(s.liveKwh).toFixed(1) : null});
+  }
+  return out;
+}
 function renderChargers(){
   document.getElementById('chargers-list-view').style.display='block';
   document.getElementById('charger-detail-view').style.display='none';
@@ -5727,9 +5777,20 @@ function renderChargers(){
   if(!chgShowInactive && !searching) rows = rows.filter(c => !isInactive(c));
   rows.sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name, undefined, {numeric:true}));
   const rowHtml = c => {
-    const res = residentFor(c.id);
     const dim = isInactive(c) ? 'opacity:.55;' : '';
     const hot = rank(c) === 1 ? 'background:#fdecea;' : '';
+    // A charger with several connectors: one line per connector, each with its own status, driver and power.
+    if(c.connectors > 1){
+      return connectorLines(c).map(k => `<tr class="rowlink" style="${hot}${dim}" onclick="openCharger('${c.id}')">
+      <td>${escHtml(c.name)} <span style="color:var(--text-secondary);font-size:12.5px;">· Connector ${k.n}${k.type ? ' (' + escHtml(k.type) + ')' : ''}</span></td><td class="path">${pathOf(c.locationId)}</td>
+      <td>${statusBadge(k.status, c)}</td>
+      <td>${livenessDot(c.lastSeenAt)}${fmtLastSeen(c.lastSeenAt)}</td>
+      <td>${k.kw != null && k.status === 'Charging' ? k.kw + ' kW' : '<span style="color:var(--text-secondary);">' + c.powerKW + ' kW max</span>'}</td>
+      <td style="color:${c.listedPublicly?'var(--text)':'var(--text-muted)'};">${c.listedPublicly?'Listed':'Hidden'}</td>
+      <td>${k.who ? escHtml(k.who.name) + ' · ' + escHtml(k.who.unit) + (k.kwh != null ? ' · ' + k.kwh + ' kWh' : '') : '-'}</td>
+    </tr>`).join('');
+    }
+    const res = residentFor(c.id);
     return `<tr class="rowlink" style="${hot}${dim}" onclick="openCharger('${c.id}')">
       <td>${escHtml(c.name)}</td><td class="path">${pathOf(c.locationId)}</td>
       <td>${statusBadge(c.status, c)}</td>
@@ -6006,6 +6067,7 @@ function renderChargerDetail(){
   renderChargerPasswordDisplay(c);
   renderChargerPublicInfo(c);
   renderChargerPowerEdit(c);
+  renderChargerConnectors(c);
   renderChargerAdminOnlySections();
   closeRemoteStartPicker();
   const root = rootOf(c.locationId);
@@ -6081,6 +6143,43 @@ function renderChargerPowerEdit(c){
   document.getElementById('cd-power-editor').style.display = 'none';
   document.getElementById('cd-power').style.display = '';
   document.getElementById('cd-power-note').textContent = '';
+}
+// Number of connectors (Plug n Drive admins only). Shown only once the database knows about connectors.
+function renderChargerConnectors(c){
+  const row = document.getElementById('cd-nconn-row'); if(!row) return;
+  row.style.display = c.connectorsKnown ? '' : 'none';
+  if(!c.connectorsKnown) return;
+  const isAdmin = currentStaff && currentStaff.role === 'plugndrive_admin';
+  const types = c.connectorTypes && c.connectorTypes.length ? c.connectorTypes : [c.connector];
+  document.getElementById('cd-nconn').textContent = c.connectors > 1 ? c.connectors + ' (' + types.map((t,i)=>'Connector ' + (i+1) + ': ' + t).join(', ') + ')' : '1';
+  document.getElementById('cd-nconn').style.display = '';
+  document.getElementById('cd-nconn-edit').style.display = isAdmin ? '' : 'none';
+  document.getElementById('cd-nconn-editor').style.display = 'none';
+  const note = document.getElementById('cd-nconn-note');
+  note.style.color = 'var(--text-muted)';
+  note.textContent = c.announcedConnectors > 1 && c.connectors === 1 ? 'This charger reports ' + c.announcedConnectors + ' connectors. Set 2 here to show and use both.' : '';
+}
+function startEditConnectors(){
+  const c = chargers.find(x=>x.id===currentChargerId); if(!c) return;
+  document.getElementById('cd-nconn-select').value = String(c.connectors > 1 ? c.connectors : 1);
+  document.getElementById('cd-nconn-edit').style.display = 'none';
+  document.getElementById('cd-nconn').style.display = 'none';
+  document.getElementById('cd-nconn-editor').style.display = 'inline';
+}
+function cancelEditConnectors(){ const c = chargers.find(x=>x.id===currentChargerId); if(c) renderChargerConnectors(c); }
+async function saveConnectors(){
+  const c = chargers.find(x=>x.id===currentChargerId); if(!c) return;
+  const note = document.getElementById('cd-nconn-note'); note.style.color = 'var(--red,#c0392b)';
+  const n = Number(document.getElementById('cd-nconn-select').value) === 2 ? 2 : 1;
+  if(n === 1 && sessions.some(s => s.chargerId === c.id && !s.endedAt && s.connectorId > 1)){ note.textContent = 'A charge is running on connector 2. Stop it first.'; return; }
+  const first = (c.connectorTypes && c.connectorTypes[0]) || c.connector;
+  const second = (c.connectorTypes && c.connectorTypes[1]) || first;
+  const { data, error } = await sb.from('chargers').update({ connectors: n, connector_types: n === 2 ? [first, second] : [first] }).eq('id', c.id).select();
+  if(error || !data || !data.length){ note.textContent = error?.message || 'Could not save the number of connectors.'; return; }
+  await loadAll();
+  renderChargerDetail();
+  const after = document.getElementById('cd-nconn-note'); after.style.color = 'var(--text-muted)';
+  after.textContent = 'Saved. The charging server picks it up within a minute.';
 }
 function startEditPower(){
   const c = chargers.find(x=>x.id===currentChargerId);
@@ -11560,13 +11659,15 @@ function renderAddCharger(){
   if(pubRow) pubRow.style.display = (selfServe && accountState() === 'trial') ? 'none' : '';
   document.getElementById('new-charger-power').value = '11';
   document.getElementById('new-charger-power-error').textContent = '';
+  { const nc = document.getElementById('new-charger-nconn'); if(nc) nc.value = '1'; }
+  refreshNewChargerConnectors();
   createdChargerId = null;
   pendingNewCharger = null;
   setAddChargerLocked(false);
   resetConnTest();
 }
 function setAddChargerLocked(locked){
-  ['new-charger-location','new-charger-connector','new-charger-power','new-charger-ocpp','new-charger-public'].forEach(id => { const el = document.getElementById(id); if(el) el.disabled = locked; });
+  ['new-charger-location','new-charger-nconn','new-charger-connector','new-charger-connector2','new-charger-power','new-charger-ocpp','new-charger-public'].forEach(id => { const el = document.getElementById(id); if(el) el.disabled = locked; });
   if(!locked) refreshNewChargerPublic();
   const g = document.getElementById('gen-charger-btn'), a = document.getElementById('gen-another-btn');
   if(g){ g.disabled = locked; g.textContent = locked ? 'Charger created' : 'Generate connection details'; }
@@ -11609,13 +11710,28 @@ async function generateCharger(){
   generating = true;
   try { await generateChargerInner(); } finally { generating = false; }
 }
+// The connector fields only exist once the database knows about them (otherwise the form is exactly what it always was).
+function connectorColumnsReady(){ return chargers.some(c => c.connectorsKnown); }
+function refreshNewChargerConnectors(){
+  const ready = connectorColumnsReady();
+  const row = document.getElementById('new-charger-nconn-row'); if(!row) return;
+  row.style.display = ready ? '' : 'none';
+  const two = ready && document.getElementById('new-charger-nconn').value === '2';
+  document.getElementById('new-charger-connector2-row').style.display = two ? '' : 'none';
+  document.getElementById('new-charger-connector-label').textContent = two ? 'Connector 1 type' : 'Connector type';
+  document.getElementById('new-charger-power-shared').style.display = two ? '' : 'none';
+}
 async function generateChargerInner(){
   const power = parsePowerKw(document.getElementById('new-charger-power').value);
   const powerErr = document.getElementById('new-charger-power-error');
   if(power === null){ powerErr.textContent = POWER_ERROR_TEXT; return; }
   powerErr.textContent = '';
   const locId = document.getElementById('new-charger-location').value;
-  const connector = document.getElementById('new-charger-connector').value;
+  const connector1 = document.getElementById('new-charger-connector').value;
+  const nConn = connectorColumnsReady() && document.getElementById('new-charger-nconn').value === '2' ? 2 : 1;
+  const connectorTypes = nConn === 2 ? [connector1, document.getElementById('new-charger-connector2').value] : [connector1];
+  // The name ends in AC or DC: DC as soon as one of the connectors is a DC one.
+  const connector = connectorTypes.find(t => t !== 'Type 2') || connector1;
   const nameErr = document.getElementById('new-charger-name-error'); nameErr.textContent = '';
   let name;
   if(pendingNewCharger && pendingNewCharger.location_id === locId && pendingNewCharger.connector === connector) name = pendingNewCharger.name;   // same charger again: keep its number
@@ -11634,6 +11750,8 @@ async function generateChargerInner(){
     name: name,
     ocpp_id: id,
     connector: connector,
+    connectors: nConn,
+    connector_types: connectorTypes,
     power_kw: power,
     ocpp_version: document.getElementById('new-charger-ocpp').value,
     ocpp_password: Math.random().toString(36).slice(2,10),
@@ -11660,6 +11778,7 @@ async function saveNewChargerNow(){
     ocpp_id: p.ocpp_id,
     vendor: null,                    // the charger reports its real vendor itself
     connector: p.connector,
+    ...(connectorColumnsReady() ? { connectors: p.connectors, connector_types: p.connector_types } : {}),
     power_kw: p.power_kw,
     ocpp_version: p.ocpp_version,
     ocpp_password: p.ocpp_password,
