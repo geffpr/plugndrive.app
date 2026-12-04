@@ -2890,7 +2890,8 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                     <span id="cd-nconn"></span>
                     <a href="#" id="cd-nconn-edit" onclick="startEditConnectors();return false;" style="margin-left:6px;display:none;">Edit</a>
                     <span id="cd-nconn-editor" style="display:none;">
-                      <select id="cd-nconn-select" style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;"><option value="1">1</option><option value="2">2</option></select>
+                      <select id="cd-nconn-select" onchange="renderEditTypes()" style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+                      <div id="cd-nconn-types" style="margin-top:6px;display:flex;flex-direction:column;gap:6px;"></div>
                       <a href="#" onclick="saveConnectors();return false;" style="margin-left:6px;">Save</a>
                       <a href="#" onclick="cancelEditConnectors();return false;" style="margin-left:6px;">Cancel</a>
                     </span>
@@ -3005,25 +3006,20 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                 <select id="new-charger-nconn" onchange="refreshNewChargerConnectors()">
                   <option value="1">1</option>
                   <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
                 </select>
-                <div class="field-hint">A charger with two sockets is one charger. Drivers choose the connector they are plugged into.</div>
+                <div class="field-hint">A charger with several sockets is one charger. Drivers choose the connector they are plugged into.</div>
               </div>
               <div class="form-row">
                 <label id="new-charger-connector-label">Connector type</label>
-                <select id="new-charger-connector">
-                  <option>Type 2</option>
-                  <option>CCS2</option>
-                  <option>CHAdeMO</option>
+                <select id="new-charger-connector" onchange="refreshNewChargerConnectors()">
+                  <option>Type 2</option><option>CCS2</option><option>CHAdeMO</option><option>Type 1</option><option>GB/T</option><option>Standard socket</option><option>Other</option>
                 </select>
+                <input type="text" id="new-charger-connector-other" maxlength="30" placeholder="Name of the connector" style="display:none;margin-top:6px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;width:100%;box-sizing:border-box;">
               </div>
-              <div class="form-row" id="new-charger-connector2-row" style="display:none;">
-                <label>Connector 2 type</label>
-                <select id="new-charger-connector2">
-                  <option>Type 2</option>
-                  <option>CCS2</option>
-                  <option>CHAdeMO</option>
-                </select>
-              </div>
+              <div id="new-charger-extra-types"></div>
+              <div id="new-charger-types-error" style="color:var(--red,#c0392b);font-size:12px;margin:-6px 0 10px;"></div>
               <div class="form-row">
                 <label>Max power (kW)</label>
                 <input type="text" id="new-charger-power" inputmode="decimal" list="power-suggestions" value="11" autocomplete="off" oninput="document.getElementById('new-charger-power-error').textContent=''">
@@ -3031,7 +3027,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                   <option value="7.4"></option><option value="11"></option><option value="22"></option><option value="50"></option>
                   <option value="60"></option><option value="120"></option><option value="150"></option><option value="180"></option><option value="350"></option>
                 </datalist>
-                <div class="field-hint">Used for the site capacity check and for the upfront amount on the public payment page (50 kW and above count as fast chargers).<span id="new-charger-power-shared" style="display:none;"> With two connectors, enter the total power of the charger: it is shared between the connectors when both are in use.</span></div>
+                <div class="field-hint">Used for the site capacity check and for the upfront amount on the public payment page (50 kW and above count as fast chargers).<span id="new-charger-power-shared" style="display:none;"> With several connectors, enter the total power of the charger: it is shared between the connectors when both are in use.</span></div>
                 <div id="new-charger-power-error" style="color:var(--red,#c0392b);font-size:12px;margin-top:4px;"></div>
               </div>
               <div class="form-row">
@@ -6229,24 +6225,45 @@ function renderChargerConnectors(c){
   document.getElementById('cd-nconn-editor').style.display = 'none';
   const note = document.getElementById('cd-nconn-note');
   note.style.color = 'var(--text-muted)';
-  note.textContent = c.announcedConnectors > 1 && c.connectors === 1 ? 'This charger reports ' + c.announcedConnectors + ' connectors. Set 2 here to show and use both.' : '';
+  note.textContent = c.announcedConnectors > 1 && c.connectors === 1 ? 'This charger reports ' + c.announcedConnectors + ' connectors. Set ' + c.announcedConnectors + ' here to show and use them all.' : '';
 }
 function startEditConnectors(){
   const c = chargers.find(x=>x.id===currentChargerId); if(!c) return;
   document.getElementById('cd-nconn-select').value = String(c.connectors > 1 ? c.connectors : 1);
+  renderEditTypes();
   document.getElementById('cd-nconn-edit').style.display = 'none';
   document.getElementById('cd-nconn').style.display = 'none';
   document.getElementById('cd-nconn-editor').style.display = 'inline';
 }
+// One type choice per connector while editing. The types already saved are kept.
+function renderEditTypes(){
+  const c = chargers.find(x=>x.id===currentChargerId); if(!c) return;
+  const n = Math.min(4, Math.max(1, Number(document.getElementById('cd-nconn-select').value) || 1));
+  const box = document.getElementById('cd-nconn-types'); if(!box) return;
+  const keep = {};
+  for(let i = 1; i <= 4; i++){ const sel = document.getElementById('cd-ctype-' + i); if(sel) keep[i] = { v: sel.value, o: (document.getElementById('cd-ctype-' + i + '-other') || {}).value || '' }; }
+  box.innerHTML = '';
+  for(let i = 1; i <= n; i++){
+    const wrap = document.createElement('div');
+    wrap.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:2px;">Connector ' + i + '</div>' + connectorTypeSelectHtml('cd-ctype-' + i, 'cdTypeChanged(' + i + ')');
+    box.appendChild(wrap);
+    const saved = (c.connectorTypes && c.connectorTypes[i-1]) || (i === 1 ? c.connector : '') || 'Type 2';
+    const sel = document.getElementById('cd-ctype-' + i), oth = document.getElementById('cd-ctype-' + i + '-other');
+    const cur = keep[i] || (CONNECTOR_TYPES.includes(saved) && saved !== 'Other' ? { v: saved, o: '' } : { v: 'Other', o: saved });
+    sel.value = cur.v; oth.value = cur.o; oth.style.display = cur.v === 'Other' ? '' : 'none';
+  }
+}
+function cdTypeChanged(i){ const sel = document.getElementById('cd-ctype-' + i); document.getElementById('cd-ctype-' + i + '-other').style.display = sel.value === 'Other' ? '' : 'none'; }
 function cancelEditConnectors(){ const c = chargers.find(x=>x.id===currentChargerId); if(c) renderChargerConnectors(c); }
 async function saveConnectors(){
   const c = chargers.find(x=>x.id===currentChargerId); if(!c) return;
   const note = document.getElementById('cd-nconn-note'); note.style.color = 'var(--red,#c0392b)';
-  const n = Number(document.getElementById('cd-nconn-select').value) === 2 ? 2 : 1;
-  if(n === 1 && sessions.some(s => s.chargerId === c.id && !s.endedAt && s.connectorId > 1)){ note.textContent = 'A charge is running on connector 2. Stop it first.'; return; }
-  const first = (c.connectorTypes && c.connectorTypes[0]) || c.connector;
-  const second = (c.connectorTypes && c.connectorTypes[1]) || first;
-  const { data, error } = await sb.from('chargers').update({ connectors: n, connector_types: n === 2 ? [first, second] : [first] }).eq('id', c.id).select();
+  const n = Math.min(4, Math.max(1, Number(document.getElementById('cd-nconn-select').value) || 1));
+  if(sessions.some(s => s.chargerId === c.id && !s.endedAt && s.connectorId > n)){ note.textContent = 'A charge is running on a connector that would be removed. Stop it first.'; return; }
+  const types = [];
+  for(let i = 1; i <= n; i++) types.push(connectorTypeValue('cd-ctype-' + i));
+  if(types.some(t => !t)){ note.textContent = 'Write the name of the connector (letters and numbers, up to 30 characters).'; return; }
+  const { data, error } = await sb.from('chargers').update({ connectors: n, connector_types: types }).eq('id', c.id).select();
   if(error || !data || !data.length){ note.textContent = error?.message || 'Could not save the number of connectors.'; return; }
   await loadAll();
   renderChargerDetail();
@@ -11740,7 +11757,7 @@ function renderAddCharger(){
   resetConnTest();
 }
 function setAddChargerLocked(locked){
-  ['new-charger-location','new-charger-nconn','new-charger-connector','new-charger-connector2','new-charger-power','new-charger-ocpp','new-charger-public'].forEach(id => { const el = document.getElementById(id); if(el) el.disabled = locked; });
+  ['new-charger-location','new-charger-nconn','new-charger-connector','new-charger-connector-2','new-charger-connector-3','new-charger-connector-4','new-charger-power','new-charger-ocpp','new-charger-public'].forEach(id => { const el = document.getElementById(id); if(el) el.disabled = locked; });
   if(!locked) refreshNewChargerPublic();
   const g = document.getElementById('gen-charger-btn'), a = document.getElementById('gen-another-btn');
   if(g){ g.disabled = locked; g.textContent = locked ? 'Charger created' : 'Generate connection details'; }
@@ -11785,14 +11802,44 @@ async function generateCharger(){
 }
 // The connector fields only exist once the database knows about them (otherwise the form is exactly what it always was).
 function connectorColumnsReady(){ return chargers.some(c => c.connectorsKnown); }
+// Connector types a charger can have. "Other" lets the owner write the name of any socket we did not list.
+const CONNECTOR_TYPES = ['Type 2', 'CCS2', 'CHAdeMO', 'Type 1', 'GB/T', 'Standard socket', 'Other'];
+const DC_CONNECTOR_TYPES = ['CCS2', 'CHAdeMO'];
+function cleanConnectorType(v){
+  const t = String(v || '').replace(/\s+/g, ' ').trim();
+  return /^[A-Za-z0-9][A-Za-z0-9 \-\/().+,]{0,29}$/.test(t) ? t : '';
+}
+function connectorTypeSelectHtml(id, onchange){
+  return '<select id="' + id + '"' + (onchange ? ' onchange="' + onchange + '"' : '') + '>' + CONNECTOR_TYPES.map(t => '<option>' + t + '</option>').join('') + '</select>' +
+    '<input type="text" id="' + id + '-other" maxlength="30" placeholder="Name of the connector" style="display:none;margin-top:6px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;width:100%;box-sizing:border-box;">';
+}
+function connectorTypeValue(id){
+  const sel = document.getElementById(id); if(!sel) return '';
+  if(sel.value !== 'Other') return sel.value;
+  return cleanConnectorType(document.getElementById(id + '-other').value);
+}
+// The connector fields only exist once the database knows about them (otherwise the form is exactly what it always was).
+function connectorColumnsReady(){ return chargers.some(c => c.connectorsKnown); }
+function newChargerConnectorCount(){
+  return connectorColumnsReady() ? Math.min(4, Math.max(1, Number(document.getElementById('new-charger-nconn').value) || 1)) : 1;
+}
 function refreshNewChargerConnectors(){
   const ready = connectorColumnsReady();
   const row = document.getElementById('new-charger-nconn-row'); if(!row) return;
   row.style.display = ready ? '' : 'none';
-  const two = ready && document.getElementById('new-charger-nconn').value === '2';
-  document.getElementById('new-charger-connector2-row').style.display = two ? '' : 'none';
-  document.getElementById('new-charger-connector-label').textContent = two ? 'Connector 1 type' : 'Connector type';
-  document.getElementById('new-charger-power-shared').style.display = two ? '' : 'none';
+  const n = newChargerConnectorCount();
+  const box = document.getElementById('new-charger-extra-types');
+  if(box && !box.dataset.built){
+    box.innerHTML = [2,3,4].map(i => '<div class="form-row" id="new-charger-crow-' + i + '" style="display:none;"><label>Connector ' + i + ' type</label>' + connectorTypeSelectHtml('new-charger-connector-' + i, 'refreshNewChargerConnectors()') + '</div>').join('');
+    box.dataset.built = '1';
+  }
+  [2,3,4].forEach(i => { const r = document.getElementById('new-charger-crow-' + i); if(r) r.style.display = i <= n ? '' : 'none'; });
+  ['new-charger-connector', 'new-charger-connector-2', 'new-charger-connector-3', 'new-charger-connector-4'].forEach(id => {
+    const sel = document.getElementById(id), oth = document.getElementById(id + '-other');
+    if(sel && oth) oth.style.display = sel.value === 'Other' ? '' : 'none';
+  });
+  document.getElementById('new-charger-connector-label').textContent = n > 1 ? 'Connector 1 type' : 'Connector type';
+  document.getElementById('new-charger-power-shared').style.display = n > 1 ? '' : 'none';
 }
 async function generateChargerInner(){
   const power = parsePowerKw(document.getElementById('new-charger-power').value);
@@ -11801,15 +11848,20 @@ async function generateChargerInner(){
   powerErr.textContent = '';
   const locId = document.getElementById('new-charger-location').value;
   const connector1 = document.getElementById('new-charger-connector').value;
-  const nConn = connectorColumnsReady() && document.getElementById('new-charger-nconn').value === '2' ? 2 : 1;
-  const connectorTypes = nConn === 2 ? [connector1, document.getElementById('new-charger-connector2').value] : [connector1];
-  // The name ends in AC or DC: DC as soon as one of the connectors is a DC one.
-  const connector = connectorTypes.find(t => t !== 'Type 2') || connector1;
+  const nConn = newChargerConnectorCount();
+  const connectorTypes = [];
+  for(let i = 1; i <= nConn; i++) connectorTypes.push(connectorTypeValue(i === 1 ? 'new-charger-connector' : 'new-charger-connector-' + i));
+  const typesErr = document.getElementById('new-charger-types-error'); typesErr.textContent = '';
+  if(connectorTypes.some(t => !t)){ typesErr.textContent = 'Write the name of the connector (letters and numbers, up to 30 characters).'; return; }
+  // The name ends in AC or DC: DC as soon as one of the connectors is a DC one (a plain socket or Type 1 stays AC).
+  const dcType = connectorTypes.find(t => DC_CONNECTOR_TYPES.includes(t));
+  const connector = dcType || connectorTypes[0];
+  const nameConnector = dcType || 'Type 2';
   const nameErr = document.getElementById('new-charger-name-error'); nameErr.textContent = '';
   let name;
   if(pendingNewCharger && pendingNewCharger.location_id === locId && pendingNewCharger.connector === connector) name = pendingNewCharger.name;   // same charger again: keep its number
   else {
-    const { data, error } = await sb.rpc('reserve_charger_name', { p_location: locId, p_connector: connector });
+    const { data, error } = await sb.rpc('reserve_charger_name', { p_location: locId, p_connector: nameConnector });
     if(error || typeof data !== 'string' || !data){
       nameErr.textContent = /forbidden/.test(error?.message || '') ? 'You cannot add chargers to this site.' : 'Could not create the charger name. Please try again.';
       return;
