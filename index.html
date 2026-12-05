@@ -1695,7 +1695,27 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
               <option value="set">Set days and hours</option>
             </select>
             <div id="ss-hours-grid" style="display:none;margin-top:8px;"></div>
-            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Hours are in the site's timezone. They are shown to drivers as information ("Open now" / "Closed now"); a charge can still be started outside them.</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Hours are in the site's timezone. Outside them drivers see when the site opens and cannot start a charge. A charge already running is not stopped. For hours that run past midnight, tick the day until 23:59 and the next day from 00:00.</div>
+          </div>
+          <div class="form-row">
+            <label>Who can charge</label>
+            <select id="ss-restriction">
+              <option value="">Open to everyone</option>
+              <option value="guests">Guests only</option>
+              <option value="customers">Customers only</option>
+              <option value="employees">Employees only</option>
+              <option value="residents">Residents only</option>
+            </select>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Shown to drivers on the charge page. It does not stop anyone from charging by itself.</div>
+          </div>
+          <div class="form-row">
+            <label>Parking</label>
+            <div id="ss-parking" style="margin-top:6px;"></div>
+          </div>
+          <div class="form-row">
+            <label>Services (shown to drivers under Amenities)</label>
+            <div id="ss-services" style="margin-top:6px;"></div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Tick what is available and say whether it is on site or close by.</div>
           </div>
           <div class="form-row">
             <label>Capacity (kVA)</label>
@@ -4797,7 +4817,7 @@ let users = [];
 let tariffs = [];
 let clients = [];
 
-function mapLocation(l){ return {id:l.id, name:l.name, type:l.type, parentId:l.parent_id, city:l.city, address:l.address, capacityKVA:l.capacity_kva, currency:l.currency, clientId:l.client_id, timezone:l.timezone, contactName:l.contact_name, contactPhone:l.contact_phone, contactEmail:l.contact_email, status:l.status, code:l.code, loadManagementEnabled:l.load_management_enabled, latitude:l.latitude, longitude:l.longitude, siteDescription:l.site_description, accessMode:l.access_mode, hostPhone:l.host_phone, openingHours:l.opening_hours||null, ocpiPublish:!!l.ocpi_publish}; }
+function mapLocation(l){ return {id:l.id, name:l.name, type:l.type, parentId:l.parent_id, city:l.city, address:l.address, capacityKVA:l.capacity_kva, currency:l.currency, clientId:l.client_id, timezone:l.timezone, contactName:l.contact_name, contactPhone:l.contact_phone, contactEmail:l.contact_email, status:l.status, code:l.code, loadManagementEnabled:l.load_management_enabled, latitude:l.latitude, longitude:l.longitude, siteDescription:l.site_description, accessMode:l.access_mode, hostPhone:l.host_phone, openingHours:l.opening_hours||null, ocpiPublish:!!l.ocpi_publish, hoursMode:l.hours_mode||null, accessRestriction:l.access_restriction||null, parkingFeatures:Array.isArray(l.parking_features)?l.parking_features:[], siteServices:(l.site_services&&typeof l.site_services==='object')?l.site_services:{}}; }
 function mapCharger(c){ return {id:c.id, locationId:c.location_id, name:c.name, ocppId:c.ocpp_id, vendor:c.vendor, connector:c.connector, powerKW:c.power_kw, ocpp:c.ocpp_version, status:c.status, currentKW:c.current_kw, ocppPassword:c.ocpp_password, lastSeenAt:c.last_seen_at, ocppStatus:c.ocpp_status, listedPublicly:c.listed_publicly, loadPriority:!!c.load_priority, outOfService:!!c.out_of_service, oosReason:c.out_of_service_reason||'', oosAt:c.out_of_service_at||null, oosBy:c.out_of_service_by||'', connectors:Number(c.connectors)>1?Number(c.connectors):1, connectorTypes:Array.isArray(c.connector_types)?c.connector_types:null, connectorStatus:c.connector_status||null, connectorsKnown:(c.connectors!==undefined && c.connector_types!==undefined), announcedConnectors:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='NumberOfConnectors'):null; const n=k?Number(k.value):0; return n>0?n:0; })()}; }
 function isWebSession(s){ return !!s && s.payment === 'QR code'; }   // started from the charge page by a web customer
 function mapSession(s){ return {id:s.id, chargerId:s.charger_id, userId:s.user_id, rfidCardId:s.rfid_card_id, kwh:s.kwh, cost:s.cost, currency:s.currency, startedAt:s.started_at, endedAt:s.ended_at, paymentStatus:s.payment_status, payment:s.payment_method, groupId:s.access_group_id, groupMode:s.group_pricing_mode, groupPercent:s.group_discount_percent, offered:s.offered_value, liveKwh:s.live_kwh, liveCost:s.live_cost, connectorId:s.connector_id||null}; }
@@ -6815,6 +6835,43 @@ function ssHoursRead(){
   if(!Object.keys(hours).length) return { error: 'Tick at least one open day, or choose "Always available (24/7)".' };
   return { hours };
 }
+// ---- Parking, services and access (site settings) ----
+const SS_PARKING = [['covered','Covered parking'],['lit','Well lit'],['disabled_bay','Disabled bay'],['wheelchair','Wheelchair accessible'],['trailers','Suitable for trailers']];
+const SS_SERVICES = [['toilets','Toilets'],['food','Food and drink'],['accommodation','Accommodation'],['wifi','Wi-Fi'],['shopping','Shopping'],['groceries','Groceries'],['security','Security']];
+function ssAmenitiesBuild(){
+  const p = document.getElementById('ss-parking');
+  if(p.dataset.built) return;
+  p.dataset.built = '1';
+  p.innerHTML = SS_PARKING.map(([k,label]) =>
+    `<label style="display:flex;align-items:center;gap:8px;margin:0 0 8px;font-weight:600;"><input type="checkbox" class="tg" id="ss-pk-${k}"> ${label}</label>`).join('');
+  document.getElementById('ss-services').innerHTML = SS_SERVICES.map(([k,label]) =>
+    `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+      <label style="flex:1 1 170px;display:flex;align-items:center;gap:8px;margin:0;font-weight:600;"><input type="checkbox" class="tg" id="ss-sv-${k}" onchange="ssServiceToggle('${k}')"> ${label}</label>
+      <select id="ss-sv-${k}-at" style="width:160px;"><option value="site">On site</option><option value="200">Within 200 m</option><option value="500">Within 500 m</option></select>
+    </div>`).join('');
+}
+function ssServiceToggle(k){ document.getElementById(`ss-sv-${k}-at`).disabled = !document.getElementById(`ss-sv-${k}`).checked; }
+function ssAmenitiesFill(loc){
+  ssAmenitiesBuild();
+  document.getElementById('ss-restriction').value = loc.accessRestriction || '';
+  const pk = Array.isArray(loc.parkingFeatures) ? loc.parkingFeatures : [];
+  SS_PARKING.forEach(([k]) => { document.getElementById(`ss-pk-${k}`).checked = pk.includes(k); });
+  const sv = loc.siteServices || {};
+  SS_SERVICES.forEach(([k]) => {
+    const on = Object.prototype.hasOwnProperty.call(sv, k);
+    document.getElementById(`ss-sv-${k}`).checked = on;
+    document.getElementById(`ss-sv-${k}-at`).value = on ? String(sv[k]) : 'site';
+    ssServiceToggle(k);
+  });
+}
+function ssAmenitiesRead(){
+  const parking = SS_PARKING.filter(([k]) => document.getElementById(`ss-pk-${k}`).checked).map(([k]) => k);
+  const services = {};
+  SS_SERVICES.forEach(([k]) => { if(document.getElementById(`ss-sv-${k}`).checked) services[k] = document.getElementById(`ss-sv-${k}-at`).value; });
+  return { restriction: document.getElementById('ss-restriction').value || null, parking, services };
+}
+// What is saved for hours mode: no hours set means open 24 hours.
+function ssModeOf(loc){ return loc ? (loc.hoursMode || (loc.openingHours ? 'scheduled' : '24h')) : '24h'; }
 
 function openSiteSettings(id, from){
   siteSettingsFrom = from === 'list' ? 'list' : 'site';
@@ -6859,6 +6916,7 @@ function openSiteSettings(id, from){
   document.getElementById('ss-access').value = loc.accessMode || '';
   document.getElementById('ss-hostphone').value = loc.hostPhone || '';
   ssHoursFill(loc.openingHours);
+  ssAmenitiesFill(loc);
   const ocpiRow = document.getElementById('ss-ocpi-row');
   ocpiRow.style.display = (currentStaff && currentStaff.role === 'plugndrive_admin' && !loc.parentId) ? '' : 'none';
   document.getElementById('ss-ocpi').checked = !!loc.ocpiPublish;
@@ -6931,6 +6989,17 @@ async function saveSiteSettings(){
   if(JSON.stringify(hrs.hours || null) !== JSON.stringify((curLoc && curLoc.openingHours) || null)){
     const { error: hErr } = await sb.rpc('set_site_opening_hours', { p_location: siteSettingsTargetId, p_hours: hrs.hours });
     if(hErr){ await loadAll(); errEl.textContent = 'Site saved, but the opening hours could not be saved: ' + hErr.message; return; }
+  }
+  // Hours mode, access, parking and services go through their own function, like the opening hours.
+  const am = ssAmenitiesRead();
+  const newMode = hrs.hours ? 'scheduled' : '24h';
+  const sameList = (a,b) => JSON.stringify([...(a||[])].sort()) === JSON.stringify([...(b||[])].sort());
+  const sameObj = (a,b) => JSON.stringify(Object.keys(a||{}).sort().map(k=>[k,a[k]])) === JSON.stringify(Object.keys(b||{}).sort().map(k=>[k,b[k]]));
+  const detailsChanged = !curLoc || ssModeOf(curLoc) !== newMode || (curLoc.accessRestriction||null) !== am.restriction
+    || !sameList(curLoc.parkingFeatures, am.parking) || !sameObj(curLoc.siteServices, am.services);
+  if(detailsChanged){
+    const { error: dErr } = await sb.rpc('set_site_details', { p_location: siteSettingsTargetId, p_hours_mode: newMode, p_access: am.restriction, p_parking: am.parking, p_services: am.services });
+    if(dErr){ await loadAll(); errEl.textContent = 'Site saved, but the access, parking and services could not be saved: ' + dErr.message; return; }
   }
   await loadAll();
   cancelSiteSettings();
