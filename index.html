@@ -2267,6 +2267,39 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Replace YOUR_API_KEY with one of your keys. Endpoints: /v1/sites, /v1/chargers, /v1/sessions, /v1/drivers.</div>
           <div class="pay-ref" id="apikey-example" style="padding:10px;background:var(--surface, #f7f9fb);border:1px solid var(--border);border-radius:8px;"></div>
         </div>
+
+        <!-- WEBHOOKS (client_admin): Plug n Drive calls the client's address when something happens -->
+        <div id="wh-section" style="max-width:760px;margin-top:26px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div class="section-title" style="margin:0;">Webhooks</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span id="wh-count" style="font-size:12px;color:var(--text-muted);"></span>
+              <button class="btn btn-primary" id="wh-add-btn" onclick="whOpenCreate()">+ Add webhook</button>
+            </div>
+          </div>
+          <div style="color:var(--text-muted);font-size:12px;margin:6px 0 12px;max-width:680px;">Get a message on your own server the moment something happens, instead of asking for it every few minutes. We send a signed JSON request to the https address you choose. Your server must answer with a 2xx status; otherwise we try again up to 6 times, then mark the delivery as failed. After 5 failed deliveries in a row the webhook is switched off and we email you. <a href="https://plugndrive.co.za/api#webhooks" target="_blank" rel="noopener">How to check the signature &#8599;</a></div>
+          <div id="wh-create" class="card card-pad" style="display:none;margin:12px 0;">
+            <div class="form-row"><label>Address (https only)</label><input type="url" id="wh-url" maxlength="500" placeholder="https://example.com/plugndrive-webhook"></div>
+            <div class="form-row"><label>Note (optional)</label><input type="text" id="wh-desc" maxlength="80" placeholder="e.g. Accounting system"></div>
+            <div style="font-size:12px;font-weight:600;margin:4px 0 6px;">Send me</div>
+            <div id="wh-create-events"></div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+              <button class="btn btn-primary" id="wh-submit" onclick="whSubmitCreate()">Create webhook</button>
+              <button class="btn" onclick="whCloseCreate()">Cancel</button>
+            </div>
+            <div id="wh-create-error" style="color:var(--red, #c0392b);font-size:12px;margin-top:8px;"></div>
+          </div>
+          <div id="wh-reveal" class="card card-pad" style="display:none;margin:12px 0;border-color:var(--amber, #b8791a);">
+            <div style="font-weight:600;margin-bottom:4px;">Copy your signing secret now</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Your server uses it to check that a request really comes from Plug n Drive. For security it is shown only once. If you lose it, create a new one.</div>
+            <div id="wh-reveal-value" class="pay-ref" style="padding:10px;background:var(--surface, #f7f9fb);border:1px solid var(--border);border-radius:8px;word-break:break-all;"></div>
+            <div style="display:flex;gap:8px;margin-top:10px;">
+              <button class="btn btn-primary" id="wh-copy-btn" onclick="whCopySecret()">Copy</button>
+              <button class="btn" onclick="whHideReveal()">I have copied it</button>
+            </div>
+          </div>
+          <div id="wh-list"></div>
+        </div>
       </div>
 
       <!-- CAMPAIGNS (client_admin, only when the Campaigns switch is effectively on): sub-accounts -->
@@ -9368,6 +9401,7 @@ async function renderApiKeys(){
   hideApiKeyReveal();
   closeCreateApiKey();
   renderApiKeyExample();
+  renderWebhooks();
   const body = document.getElementById('apikeys-body');
   body.innerHTML = '<tr><td colspan="6" class="empty">Loading…</td></tr>';
   const { data, error } = await sb.rpc('list_api_keys');
@@ -9433,6 +9467,193 @@ async function revokeApiKey(btn){
   if(error){ btn.disabled = false; toastErr(akCleanMessage(error.message)); return; }
   const list = await sb.rpc('list_api_keys');
   if(!list.error && Array.isArray(list.data)){ apiKeysList = list.data; renderApiKeysTable(); refreshQuotaButtons(); }
+}
+
+// ---------------- WEBHOOKS (client_admin) ----------------
+const WH_EVENTS = [
+  ['session.started', 'A charge starts'],
+  ['session.ended', 'A charge ends (energy, amount, duration)'],
+  ['charger.status_changed', 'A charger changes state (Available, Charging, Faulted...)'],
+  ['charger.connection_changed', 'A charger goes online or offline']
+];
+let whList = [], whInfo = { limit: 0, used: 0 }, whOpen = {}, whBusy = false;
+function whEventsHtml(prefix, selected){
+  return WH_EVENTS.map(([k, lbl]) =>
+    `<label class="check-row" style="display:flex;gap:10px;align-items:center;margin:6px 0;font-size:13px;"><input type="checkbox" class="tg" data-ev="${k}" ${selected.includes(k) ? 'checked' : ''}> <span>${akEsc(lbl)}</span></label>`).join('');
+}
+function whPickedEvents(box){ return [...box.querySelectorAll('input[data-ev]')].filter(i => i.checked).map(i => i.dataset.ev); }
+function whCleanMessage(msg){
+  const m = String(msg || '');
+  if(/not permitted/i.test(m)) return 'Only a client administrator can manage webhooks.';
+  if(/must start with https|valid web address/i.test(m)) return 'The address must start with https:// and be a valid web address.';
+  if(/cannot be used/i.test(m)) return 'This address cannot be used. Use the public https address of your server.';
+  if(/choose at least one/i.test(m)) return 'Choose at least one event.';
+  if(/up to 80/i.test(m)) return 'The note can have up to 80 characters.';
+  if(/limit of 20/i.test(m)) return 'You can have up to 20 webhooks.';
+  if(/switch the webhook on/i.test(m)) return 'Switch the webhook on first.';
+  return 'Could not complete this action. Please try again.';
+}
+function whUpgrade(msg){
+  const plan = myFeat && myFeat.mode === 'plan';
+  const text = (msg || 'Webhooks are not included in your plan.') + (plan ? '' : ' Contact hello@plugndrive.co.za to change it.');
+  showModal('Premium feature', text, () => { closeModal(); if(plan) showPage('billing'); }, plan ? 'See plans' : 'OK');
+}
+async function renderWebhooks(){
+  const box = document.getElementById('wh-list'); if(!box) return;
+  whHideReveal(); whCloseCreate();
+  box.innerHTML = '<div class="empty" style="padding:14px 0;color:var(--text-muted);">Loading…</div>';
+  try {
+    const [info, list] = await Promise.all([sb.rpc('webhook_info'), sb.rpc('list_webhooks')]);
+    if(info.error || list.error || !Array.isArray(list.data)) throw new Error('load');
+    whInfo = info.data || { limit: 0, used: 0 }; whList = list.data;
+  } catch(e) {
+    box.innerHTML = '<div class="empty" style="padding:14px 0;color:var(--text-muted);">Could not load your webhooks. Please try again.</div>';
+    return;
+  }
+  whRenderList();
+}
+function whRenderList(){
+  const box = document.getElementById('wh-list'); if(!box) return;
+  const cnt = document.getElementById('wh-count');
+  const lim = whInfo.limit;
+  if(cnt) cnt.textContent = lim === 0 ? '' : (lim == null ? whList.length + ' webhooks' : whList.length + ' of ' + lim + ' used');
+  if(lim === 0){
+    box.innerHTML = '<div class="card card-pad" style="font-size:13px;color:var(--text-muted);">Webhooks are not included in your plan. Move to the Network plan or above to use them.</div>';
+    return;
+  }
+  if(!whList.length){ box.innerHTML = '<div class="card card-pad" style="font-size:13px;color:var(--text-muted);">No webhooks yet. Add one to receive charges and charger changes on your own server.</div>'; return; }
+  box.innerHTML = whList.map(w => {
+    const WH_SHORT = { 'session.started': 'Charge starts', 'session.ended': 'Charge ends', 'charger.status_changed': 'Charger state', 'charger.connection_changed': 'Online or offline' };
+    const evNames = (w.events || []).map(k => WH_SHORT[k] || k);
+    let status;
+    if(!w.active && w.disabled_reason) status = `<span style="color:var(--red, #c0392b);">${akEsc(w.disabled_reason)} Fix your server, then switch it back on.</span>`;
+    else if(!w.active) status = 'Switched off';
+    else if(w.failing_since) status = `<span style="color:var(--amber, #b8791a);">Last delivery failed${w.last_status ? ' (' + akEsc(w.last_status) + ')' : ''}. We keep trying.</span>`;
+    else if(w.last_success_at) status = 'Last delivery ' + akEsc(akRelative(w.last_success_at));
+    else status = 'No delivery yet';
+    const open = whOpen[w.id];
+    return `<div class="card card-pad" style="margin-bottom:10px;" data-wid="${akEsc(w.id)}">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;">
+        <div style="min-width:0;">
+          <div style="font-weight:600;word-break:break-all;">${akEsc(w.url)}</div>
+          ${w.description ? `<div style="font-size:12px;color:var(--text-muted);">${akEsc(w.description)}</div>` : ''}
+        </div>
+        <label style="display:flex;gap:6px;align-items:center;font-size:12px;flex:none;"><input type="checkbox" class="tg" ${w.active ? 'checked' : ''} onchange="whToggle('${akEsc(w.id)}', this)" aria-label="Webhook on or off"> ${w.active ? 'On' : 'Off'}</label>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">${akEsc(evNames.join(', ') || 'No events')}</div>
+      <div style="font-size:12px;margin-top:4px;">${status}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button class="btn btn-sm" onclick="whTest('${akEsc(w.id)}', this)">Send test</button>
+        <button class="btn btn-sm" onclick="whToggleOpen('${akEsc(w.id)}','events')">Events</button>
+        <button class="btn btn-sm" onclick="whToggleOpen('${akEsc(w.id)}','log')">Deliveries</button>
+        <button class="btn btn-sm" onclick="whRotate('${akEsc(w.id)}')">New secret</button>
+        <button class="btn btn-sm btn-danger" onclick="whDelete('${akEsc(w.id)}')">Delete</button>
+      </div>
+      ${open === 'events' ? `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;" id="wh-ev-${akEsc(w.id)}">${whEventsHtml('e', w.events || [])}<button class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="whSaveEvents('${akEsc(w.id)}', this)">Save events</button></div>` : ''}
+      ${open === 'log' ? `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;" id="wh-log-${akEsc(w.id)}"><div style="font-size:12px;color:var(--text-muted);">Loading…</div></div>` : ''}
+    </div>`;
+  }).join('');
+  Object.keys(whOpen).forEach(id => { if(whOpen[id] === 'log') whLoadLog(id); });
+}
+function whToggleOpen(id, what){ whOpen[id] = whOpen[id] === what ? null : what; whRenderList(); }
+async function whLoadLog(id){
+  const el = document.getElementById('wh-log-' + id); if(!el) return;
+  const { data, error } = await sb.rpc('list_webhook_deliveries', { p_id: id });
+  if(error || !Array.isArray(data)){ el.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">Could not load the deliveries.</div>'; return; }
+  if(!data.length){ el.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">Nothing sent yet. Use Send test to try it.</div>'; return; }
+  const st = d => d.state === 'delivered' ? 'Delivered' : d.state === 'failed' ? 'Failed' : (d.attempts > 0 ? 'Retrying' : 'Waiting');
+  el.innerHTML = '<div style="overflow-x:auto;"><table style="font-size:12px;"><thead><tr><th>When</th><th>Event</th><th>Result</th><th>Tries</th></tr></thead><tbody>' +
+    data.map(d => `<tr><td>${akEsc(akRelative(d.created_at))}</td><td>${akEsc(d.event)}</td><td>${akEsc(st(d))}${d.last_error && d.state !== 'delivered' ? ' (' + akEsc(d.last_error) + ')' : ''}</td><td>${akEsc(d.attempts)}</td></tr>`).join('') + '</tbody></table></div>';
+}
+function whOpenCreate(){
+  if(whInfo.limit === 0){ whUpgrade('Webhooks are not included in your plan. They start with the Network plan.'); return; }
+  if(whInfo.limit != null && whList.length >= whInfo.limit){ whUpgrade('Your plan allows ' + whInfo.limit + ' webhook' + (whInfo.limit === 1 ? '' : 's') + '. Move to a bigger plan to add more.'); return; }
+  whHideReveal();
+  document.getElementById('wh-url').value = ''; document.getElementById('wh-desc').value = '';
+  document.getElementById('wh-create-error').textContent = '';
+  document.getElementById('wh-create-events').innerHTML = whEventsHtml('c', ['session.started', 'session.ended']);
+  document.getElementById('wh-create').style.display = 'block';
+  document.getElementById('wh-url').focus();
+}
+function whCloseCreate(){ const p = document.getElementById('wh-create'); if(p) p.style.display = 'none'; }
+async function whSubmitCreate(){
+  if(whBusy) return;
+  const err = document.getElementById('wh-create-error'); err.textContent = '';
+  const url = document.getElementById('wh-url').value.trim();
+  const desc = document.getElementById('wh-desc').value.trim();
+  const evs = whPickedEvents(document.getElementById('wh-create-events'));
+  if(!url){ err.textContent = 'Enter the https address that should receive the messages.'; return; }
+  if(!evs.length){ err.textContent = 'Choose at least one event.'; return; }
+  whBusy = true; const btn = document.getElementById('wh-submit'); btn.disabled = true;
+  const { data, error } = await sb.rpc('create_webhook', { p_url: url, p_events: evs, p_description: desc || null });
+  whBusy = false; btn.disabled = false;
+  if(error){
+    const m = String(error.message || '');
+    if(/feature_unavailable|plan_limit_webhooks/.test(m)){ whCloseCreate(); whUpgrade(/plan_limit_webhooks:\s*([^\n]+)/.exec(m) ? /plan_limit_webhooks:\s*([^\n]+)/.exec(m)[1] : null); return; }
+    err.textContent = whCleanMessage(m); return;
+  }
+  if(!data || !data.secret){ err.textContent = whCleanMessage(''); return; }
+  whCloseCreate();
+  document.getElementById('wh-reveal-value').textContent = data.secret;
+  document.getElementById('wh-copy-btn').textContent = 'Copy';
+  document.getElementById('wh-reveal').style.display = 'block';
+  await whReload();
+}
+async function whReload(){
+  const [info, list] = await Promise.all([sb.rpc('webhook_info'), sb.rpc('list_webhooks')]);
+  if(!info.error && info.data) whInfo = info.data;
+  if(!list.error && Array.isArray(list.data)) whList = list.data;
+  whRenderList();
+}
+async function whCopySecret(){
+  const el = document.getElementById('wh-reveal-value'); const btn = document.getElementById('wh-copy-btn');
+  try { await navigator.clipboard.writeText(el.textContent); btn.textContent = 'Copied'; return; } catch(e) { /* manual selection below */ }
+  try { const r = document.createRange(); r.selectNodeContents(el); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = 'Selected: press Ctrl+C'; } catch(e) { /* nothing more to do */ }
+}
+function whHideReveal(){
+  const box = document.getElementById('wh-reveal'); if(!box) return;
+  document.getElementById('wh-reveal-value').textContent = '';
+  box.style.display = 'none';
+}
+async function whToggle(id, input){
+  const on = input.checked; input.disabled = true;
+  const { error } = await sb.rpc('set_webhook_active', { p_id: id, p_active: on });
+  if(error){ input.checked = !on; input.disabled = false; toastErr(whCleanMessage(error.message)); return; }
+  await whReload();
+}
+async function whSaveEvents(id, btn){
+  const evs = whPickedEvents(document.getElementById('wh-ev-' + id));
+  if(!evs.length){ toastErr('Choose at least one event.'); return; }
+  btn.disabled = true;
+  const { error } = await sb.rpc('set_webhook_events', { p_id: id, p_events: evs });
+  btn.disabled = false;
+  if(error){ toastErr(whCleanMessage(error.message)); return; }
+  whOpen[id] = null; await whReload(); toast('Events saved.');
+}
+async function whTest(id, btn){
+  btn.disabled = true;
+  const { error } = await sb.rpc('send_test_webhook', { p_id: id });
+  btn.disabled = false;
+  if(error){ toastErr(whCleanMessage(error.message)); return; }
+  toast('Test sent. Check Deliveries in a few seconds.');
+  whOpen[id] = 'log'; setTimeout(whReload, 4000);
+  whRenderList();
+}
+async function whRotate(id){
+  if(!confirm('Create a new signing secret? The old one stops working immediately, so update your server with the new one.')) return;
+  const { data, error } = await sb.rpc('rotate_customer_webhook_secret', { p_id: id });
+  if(error || !data || !data.secret){ toastErr(whCleanMessage(error && error.message)); return; }
+  document.getElementById('wh-reveal-value').textContent = data.secret;
+  document.getElementById('wh-copy-btn').textContent = 'Copy';
+  document.getElementById('wh-reveal').style.display = 'block';
+  document.getElementById('wh-reveal').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function whDelete(id){
+  const w = whList.find(x => x.id === id); if(!w) return;
+  if(!confirm('Delete this webhook? We stop sending to ' + w.url + ' and its delivery history is removed. This cannot be undone.')) return;
+  const { error } = await sb.rpc('delete_webhook', { p_id: id });
+  if(error){ toastErr(whCleanMessage(error.message)); return; }
+  delete whOpen[id]; await whReload();
 }
 
 // ---------------- CAMPAIGNS: sub-accounts (client_admin, Campaigns switch on) ----------------
