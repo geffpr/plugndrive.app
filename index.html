@@ -2242,7 +2242,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
         <div id="apikey-create" class="card card-pad" style="display:none;max-width:420px;margin:12px 0;">
           <div class="form-row"><label>Key name (what will use it?)</label><input type="text" id="apikey-name" maxlength="60" placeholder="e.g. CRM, Accounting"></div>
           <label class="check-row" style="display:flex;gap:10px;align-items:center;margin:4px 0 2px;font-size:13px;"><input type="checkbox" class="tg" id="apikey-write"> <span>Allow this key to start and stop charges</span></label>
-          <div style="font-size:12px;color:var(--text-muted);margin:0 0 12px;">Off, the key can only read. Write access is for tools that must open or close a charger, such as an access system. Available from the Operator plan.</div>
+          <div style="font-size:12px;color:var(--text-muted);margin:0 0 12px;">Off, the key can only read. Write access is for tools that must open or close a charger, such as an access system. Available from the Operator plan. A start with a driver's card is billed like any card charge. A start without a card is an operator charge: the driver pays nothing and Plug n Drive's commission applies to the value of the energy.</div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-primary" id="apikey-submit" onclick="submitCreateApiKey()">Create key</button>
             <button class="btn" onclick="closeCreateApiKey()">Cancel</button>
@@ -4860,6 +4860,7 @@ function mapSession(s){ return {id:s.id, chargerId:s.charger_id, userId:s.user_i
 // How a session was paid, in words. The stored payment_method stays 'QR code' / 'RFID card' (the reports count on it);
 // this label adds how the access was granted (free group, group discount).
 function payLabel(s){
+  if(s.payment === 'Operator charge') return 'Operator charge';   // started through the API without a driver card
   const web = s.payment === 'QR code';
   if(s.groupMode === 'free') return web ? 'Free access (web account)' : 'RFID card (free access)';
   if(s.groupMode === 'discount') return web ? 'Group discount (web account)' : 'RFID card (group discount)';
@@ -12403,6 +12404,7 @@ function renderSessions(){
 const sessionGroupNames = {}, sessionGroupRequested = new Set();
 function sessionCostCell(s){
   if(s.groupMode !== 'free' && s.groupMode !== 'discount') return fmtMoney(s.cost, s.currency);
+  if(s.payment === 'Operator charge') return '<b>Free</b> <span style="color:var(--text-muted);">\u00b7 Operator charge</span>' + (s.offered != null ? '<div style="font-size:11px;color:var(--text-muted);">value ' + fmtMoney(s.offered, s.currency) + '</div>' : '');
   const name = s.groupId && sessionGroupNames[s.groupId] ? accEsc(sessionGroupNames[s.groupId]) : 'access group';
   const offeredTxt = s.offered != null ? 'value offered ' + fmtMoney(s.offered, s.currency) : '';
   const small = (txt) => `<div style="font-size:11px;color:var(--text-muted);">${txt}</div>`;
