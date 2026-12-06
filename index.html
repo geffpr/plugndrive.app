@@ -2890,6 +2890,16 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
             <div id="stg-connect-error" style="color:var(--red, #c0392b);font-size:12px;margin-top:8px;"></div>
           </div>
         </div>
+
+        <div id="stg-alerts-wrap" style="display:none;">
+          <div class="section-title" style="margin:24px 0 14px;">Alerts</div>
+          <div class="card card-pad" style="max-width:520px;">
+            <label class="check-row" style="display:flex;gap:10px;align-items:center;font-size:13px;font-weight:600;"><input type="checkbox" class="tg" id="stg-alerts-on" onchange="saveAlertSettings(this)"> <span>Email me when a charger has a serious problem</span></label>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">We email you once for each problem: a charger offline for more than 24 hours, repeated disconnections, a restart that did not help, or no price set. Nothing is sent when all is well.</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:6px;" id="stg-alerts-to"></div>
+            <div id="stg-alerts-error" style="color:var(--red, #c0392b);font-size:12px;margin-top:8px;"></div>
+          </div>
+        </div>
         </div>
       </div>
 
@@ -12650,8 +12660,28 @@ async function submitAdminCredit(){
   }, 1200);
 }
 // --- Settings (client_admin only): read-only profile + Paystack payout connection ---
+async function renderAlertSettings(){
+  const wrap = document.getElementById('stg-alerts-wrap'); if(!wrap) return;
+  if(!(currentStaff && currentStaff.role === 'client_admin')){ wrap.style.display = 'none'; return; }
+  const { data, error } = await sb.rpc('get_alert_settings');
+  if(error || !data){ wrap.style.display = 'none'; return; }   // not available yet: the section stays hidden
+  wrap.style.display = 'block';
+  document.getElementById('stg-alerts-on').checked = !!data.enabled;
+  const to = Array.isArray(data.recipients) ? data.recipients : [];
+  document.getElementById('stg-alerts-to').textContent = to.length ? 'Sent to: ' + to.join(', ') + '. These are the administrators of your account.' : '';
+  document.getElementById('stg-alerts-error').textContent = '';
+}
+async function saveAlertSettings(input){
+  const on = input.checked; input.disabled = true;
+  const { error } = await sb.rpc('set_alert_settings', { p_enabled: on });
+  input.disabled = false;
+  if(error){ input.checked = !on; document.getElementById('stg-alerts-error').textContent = 'Could not save. Please try again.'; return; }
+  document.getElementById('stg-alerts-error').textContent = '';
+  toast(on ? 'Alerts are on.' : 'Alerts are off.');
+}
 function renderSettings(){
   if(clients[0]) renderSettingsLedger(clients[0].id);
+  renderAlertSettings();
   const cl = clients[0];   // RLS already limits a client_admin to exactly their own row
   if(!cl) return;
 
