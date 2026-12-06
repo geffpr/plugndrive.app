@@ -3020,7 +3020,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
               <div class="card card-pad cd-actions" style="display:flex;flex-direction:column;gap:8px;">
                 <div id="cd-conn-pick" style="display:none;"></div>
                 <button class="btn btn-primary btn-block" id="cd-remote-btn" onclick="toggleRemote()"></button>
-                <div id="cd-power" style="display:none;border:1px solid var(--border);border-radius:10px;padding:10px;flex-direction:column;gap:8px;">
+                <div id="cd-chargepower" style="display:none;border:1px solid var(--border);border-radius:10px;padding:10px;flex-direction:column;gap:8px;">
                   <div style="font-weight:600;font-size:13px;">Charge power</div>
                   <div style="font-size:12px;color:var(--text-muted);">The charge stays open and the cable stays plugged in. Use it when the site is short of capacity or the grid is about to be cut.</div>
                   <div style="display:flex;gap:8px;">
@@ -5877,7 +5877,7 @@ function setRemoteBtn(c){
 }
 // Pause, resume or cap the power of the charge in progress. Only shown for a charger that announces smart charging.
 function renderPower(c){
-  const el = document.getElementById('cd-power'); if(!el) return;
+  const el = document.getElementById('cd-chargepower'); if(!el) return;
   const show = !!(c && c.smartCharging && actStatus(c) === 'Charging');
   el.style.display = show ? 'flex' : 'none';
 }
