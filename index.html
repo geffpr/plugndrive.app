@@ -3020,6 +3020,19 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
               <div class="card card-pad cd-actions" style="display:flex;flex-direction:column;gap:8px;">
                 <div id="cd-conn-pick" style="display:none;"></div>
                 <button class="btn btn-primary btn-block" id="cd-remote-btn" onclick="toggleRemote()"></button>
+                <div id="cd-power" style="display:none;border:1px solid var(--border);border-radius:10px;padding:10px;flex-direction:column;gap:8px;">
+                  <div style="font-weight:600;font-size:13px;">Charge power</div>
+                  <div style="font-size:12px;color:var(--text-muted);">The charge stays open and the cable stays plugged in. Use it when the site is short of capacity or the grid is about to be cut.</div>
+                  <div style="display:flex;gap:8px;">
+                    <button class="btn" style="flex:1;" id="cd-pw-pause" onclick="chargerPower('pause')">Pause charge</button>
+                    <button class="btn" style="flex:1;" id="cd-pw-resume" onclick="chargerPower('resume')">Full power</button>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <input type="number" id="cd-pw-amps" min="6" max="80" step="1" value="16" inputmode="numeric" style="width:80px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;">
+                    <span style="font-size:13px;">A</span>
+                    <button class="btn" style="flex:1;" id="cd-pw-limit" onclick="chargerPower('limit')">Limit power</button>
+                  </div>
+                </div>
                 <button class="btn btn-block" onclick="testChargerConnection()">Test connection</button>
                 <button class="btn btn-block" id="cd-refresh-btn" onclick="refreshChargerStatus()">Refresh status</button>
                 <div id="cd-oos-banner" style="display:none;font-size:12px;background:#fff4e5;color:#92400e;border-radius:8px;padding:8px 10px;"></div>
@@ -4869,7 +4882,7 @@ let tariffs = [];
 let clients = [];
 
 function mapLocation(l){ return {id:l.id, name:l.name, type:l.type, parentId:l.parent_id, city:l.city, address:l.address, capacityKVA:l.capacity_kva, currency:l.currency, clientId:l.client_id, timezone:l.timezone, contactName:l.contact_name, contactPhone:l.contact_phone, contactEmail:l.contact_email, status:l.status, code:l.code, loadManagementEnabled:l.load_management_enabled, latitude:l.latitude, longitude:l.longitude, siteDescription:l.site_description, accessMode:l.access_mode, hostPhone:l.host_phone, openingHours:l.opening_hours||null, ocpiPublish:!!l.ocpi_publish, hoursMode:l.hours_mode||null, accessRestriction:l.access_restriction||null, parkingFeatures:Array.isArray(l.parking_features)?l.parking_features:[], siteServices:(l.site_services&&typeof l.site_services==='object')?l.site_services:{}}; }
-function mapCharger(c){ return {id:c.id, locationId:c.location_id, name:c.name, ocppId:c.ocpp_id, vendor:c.vendor, connector:c.connector, powerKW:c.power_kw, ocpp:c.ocpp_version, status:c.status, currentKW:c.current_kw, ocppPassword:c.ocpp_password, lastSeenAt:c.last_seen_at, ocppStatus:c.ocpp_status, listedPublicly:c.listed_publicly, loadPriority:!!c.load_priority, outOfService:!!c.out_of_service, oosReason:c.out_of_service_reason||'', oosAt:c.out_of_service_at||null, oosBy:c.out_of_service_by||'', connectors:Number(c.connectors)>1?Number(c.connectors):1, connectorTypes:Array.isArray(c.connector_types)?c.connector_types:null, connectorStatus:c.connector_status||null, connectorsKnown:(c.connectors!==undefined && c.connector_types!==undefined), announcedConnectors:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='NumberOfConnectors'):null; const n=k?Number(k.value):0; return n>0?n:0; })()}; }
+function mapCharger(c){ return {id:c.id, locationId:c.location_id, name:c.name, ocppId:c.ocpp_id, vendor:c.vendor, connector:c.connector, powerKW:c.power_kw, ocpp:c.ocpp_version, status:c.status, currentKW:c.current_kw, ocppPassword:c.ocpp_password, lastSeenAt:c.last_seen_at, ocppStatus:c.ocpp_status, listedPublicly:c.listed_publicly, loadPriority:!!c.load_priority, outOfService:!!c.out_of_service, oosReason:c.out_of_service_reason||'', oosAt:c.out_of_service_at||null, oosBy:c.out_of_service_by||'', connectors:Number(c.connectors)>1?Number(c.connectors):1, connectorTypes:Array.isArray(c.connector_types)?c.connector_types:null, connectorStatus:c.connector_status||null, connectorsKnown:(c.connectors!==undefined && c.connector_types!==undefined), smartCharging:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='SupportedFeatureProfiles'):null; return !!(k && /SmartCharging/.test(String(k.value||''))); })(), announcedConnectors:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='NumberOfConnectors'):null; const n=k?Number(k.value):0; return n>0?n:0; })()}; }
 function isWebSession(s){ return !!s && s.payment === 'QR code'; }   // started from the charge page by a web customer
 function mapSession(s){ return {id:s.id, chargerId:s.charger_id, userId:s.user_id, rfidCardId:s.rfid_card_id, kwh:s.kwh, cost:s.cost, currency:s.currency, startedAt:s.started_at, endedAt:s.ended_at, paymentStatus:s.payment_status, payment:s.payment_method, groupId:s.access_group_id, groupMode:s.group_pricing_mode, groupPercent:s.group_discount_percent, offered:s.offered_value, liveKwh:s.live_kwh, liveSoc:s.live_soc, liveCost:s.live_cost, connectorId:s.connector_id||null}; }
 // How a session was paid, in words. The stored payment_method stays 'QR code' / 'RFID card' (the reports count on it);
@@ -4994,6 +5007,7 @@ function refreshChargerDetailLive(){
   const os = document.getElementById('cd-ocpp-status'); if(os && c.ocppStatus) os.textContent = c.ocppStatus;
   const ls = document.getElementById('cd-last-seen'); if(ls && c.lastSeenAt) ls.textContent = fmtLastSeen(c.lastSeenAt);
   renderActConn(c);
+  renderPower(c);
   // The button is left alone while a remote command is in progress ("Sending command…").
   const btn = document.getElementById('cd-remote-btn');
   const stable = ['Remote stop charging','Remote start charging','Charger unavailable'];
@@ -5859,6 +5873,42 @@ function setRemoteBtn(c){
   if(st==='Charging'){ btn.textContent='Remote stop charging'; btn.className='btn btn-danger btn-block'; }
   else if(st==='Available'){ btn.textContent='Remote start charging'; btn.className='btn btn-primary btn-block'; }
   else { btn.textContent='Charger unavailable'; btn.className='btn btn-block'; btn.disabled=true; }
+  renderPower(c);
+}
+// Pause, resume or cap the power of the charge in progress. Only shown for a charger that announces smart charging.
+function renderPower(c){
+  const el = document.getElementById('cd-power'); if(!el) return;
+  const show = !!(c && c.smartCharging && actStatus(c) === 'Charging');
+  el.style.display = show ? 'flex' : 'none';
+}
+let powerBusy = false;
+async function chargerPower(action){
+  const c = chargers.find(x=>x.id===currentChargerId); if(!c || powerBusy) return;
+  const cn = actConnSel(c);
+  let amps = null;
+  if(action === 'limit'){
+    amps = Number(document.getElementById('cd-pw-amps').value);
+    if(!Number.isInteger(amps) || amps < 6 || amps > 80){ toastErr('Enter a whole number of amps from 6 to 80. To stop the power, use Pause charge.'); return; }
+  }
+  const ids = ['cd-pw-pause','cd-pw-resume','cd-pw-limit'];
+  powerBusy = true; ids.forEach(i => { const b = document.getElementById(i); if(b) b.disabled = true; });
+  try{
+    const { data, error } = await sb.functions.invoke('remote-control', { body: { chargerId: c.id, action, ...(amps ? { limitAmps: amps } : {}), ...(cn ? { connectorId: cn } : {}) } });
+    let msg = data && data.error;
+    if(!msg && error){ try { const b = await error.context.json(); msg = b && b.error; } catch(e) { msg = error.message; } }
+    if(msg){
+      toastErr(msg === 'charge has not delivered energy yet' ? 'The charge has not delivered energy yet. Try again in a minute.' :
+               msg === 'no active transaction' ? 'No charge is running on this charger.' :
+               msg === 'charger not connected' ? 'The charger is not connected right now, so it cannot receive the command.' :
+               msg === 'charger did not respond' ? 'The charger did not answer in time.' :
+               msg === 'charger refused' ? 'The charger refused the command.' :
+               /smart charging not supported/.test(msg) ? 'This charger cannot pause or limit a charge.' : msg);
+    } else {
+      toast(action === 'pause' ? 'The charge is paused. The driver stays plugged in.' : action === 'resume' ? 'The charge is back to full power.' : 'The charge is limited to ' + amps + ' A.');
+    }
+  } finally {
+    powerBusy = false; ids.forEach(i => { const b = document.getElementById(i); if(b) b.disabled = false; });
+  }
 }
 function pickActConn(n){
   const c = chargers.find(x=>x.id===currentChargerId); if(!c) return;
@@ -6213,6 +6263,7 @@ function renderChargerDetail(){
   if(actStatus(c)==='Charging'){ btn.textContent='Remote stop charging'; btn.className='btn btn-danger btn-block'; }
   else if(actStatus(c)==='Available'){ btn.textContent='Remote start charging'; btn.className='btn btn-primary btn-block'; }
   else { btn.textContent='Charger unavailable'; btn.className='btn btn-block'; btn.disabled=true; }
+  renderPower(c);
   const rows = sessions.filter(s=>s.chargerId===c.id && s.endedAt).slice(0,10);
   document.getElementById('cd-sessions').innerHTML = rows.length ? rows.map(s=>{
     const u = users.find(x=>x.id===s.userId);
