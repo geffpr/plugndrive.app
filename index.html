@@ -2238,9 +2238,11 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
             <button class="btn btn-primary" id="apikey-create-btn" data-quota="api_keys" onclick="openCreateApiKey()">+ Create key</button>
           </div>
         </div>
-        <div style="color:var(--text-muted);font-size:12px;margin:6px 0 12px;max-width:680px;">Connect your own tools (CRM, accounting, spreadsheets) to your Plug n Drive data. Keys give read-only access to your sites, chargers, charging sessions and drivers. Limit: 60 requests per minute per key, up to 10 active keys. Keep keys secret and give each tool its own key, so you can revoke one without affecting the others.</div>
+        <div style="color:var(--text-muted);font-size:12px;margin:6px 0 12px;max-width:680px;">Connect your own tools (CRM, accounting, spreadsheets) to your Plug n Drive data. Keys give read access to your sites, chargers, charging sessions and drivers. A key with write access can also start and stop charges. Limit: 60 requests per minute per key, up to 10 active keys. Keep keys secret and give each tool its own key, so you can revoke one without affecting the others.</div>
         <div id="apikey-create" class="card card-pad" style="display:none;max-width:420px;margin:12px 0;">
           <div class="form-row"><label>Key name (what will use it?)</label><input type="text" id="apikey-name" maxlength="60" placeholder="e.g. CRM, Accounting"></div>
+          <label class="check-row" style="display:flex;gap:10px;align-items:center;margin:4px 0 2px;font-size:13px;"><input type="checkbox" class="tg" id="apikey-write"> <span>Allow this key to start and stop charges</span></label>
+          <div style="font-size:12px;color:var(--text-muted);margin:0 0 12px;">Off, the key can only read. Write access is for tools that must open or close a charger, such as an access system. Available from the Operator plan. A start with a driver's card is billed like any card charge. A start without a card is an operator charge: the driver pays nothing and Plug n Drive's commission applies to the value of the energy.</div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-primary" id="apikey-submit" onclick="submitCreateApiKey()">Create key</button>
             <button class="btn" onclick="closeCreateApiKey()">Cancel</button>
@@ -2250,6 +2252,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
         <div id="apikey-reveal" class="card card-pad" style="display:none;max-width:680px;margin:12px 0;border-color:var(--amber, #b8791a);">
           <div style="font-weight:600;margin-bottom:4px;">Copy your key now</div>
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">For security, this key is shown only once. If you lose it, revoke it and create a new one.</div>
+          <div id="apikey-write-note" style="display:none;font-size:12px;color:var(--amber, #b8791a);margin-bottom:8px;">This key can start and stop charges. Keep it very safe.</div>
           <div id="apikey-reveal-value" class="pay-ref" style="padding:10px;background:var(--surface, #f7f9fb);border:1px solid var(--border);border-radius:8px;"></div>
           <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
             <button class="btn btn-primary" onclick="copyApiKey()" id="apikey-copy-btn">Copy</button>
@@ -4857,6 +4860,7 @@ function mapSession(s){ return {id:s.id, chargerId:s.charger_id, userId:s.user_i
 // How a session was paid, in words. The stored payment_method stays 'QR code' / 'RFID card' (the reports count on it);
 // this label adds how the access was granted (free group, group discount).
 function payLabel(s){
+  if(s.payment === 'Operator charge') return 'Operator charge';   // started through the API without a driver card
   const web = s.payment === 'QR code';
   if(s.groupMode === 'free') return web ? 'Free access (web account)' : 'RFID card (free access)';
   if(s.groupMode === 'discount') return web ? 'Group discount (web account)' : 'RFID card (group discount)';
@@ -9417,7 +9421,7 @@ function renderApiKeysTable(){
   const body = document.getElementById('apikeys-body'); if(!body) return;
   body.innerHTML = apiKeysList.map(k => {
     const revoked = !!k.revoked_at;
-    return `<tr${revoked ? ' style="opacity:.55;"' : ''}><td>${akEsc(k.name)}</td><td><span class="pay-ref">${akEsc(k.prefix)}…</span></td><td>${akEsc(akDate(k.created_at))}</td><td>${akEsc(akRelative(k.last_used_at))}</td><td>${revoked ? 'Revoked ' + akEsc(akDate(k.revoked_at)) : 'Active'}</td>` +
+    return `<tr${revoked ? ' style="opacity:.55;"' : ''}><td>${akEsc(k.name)}${k.scope === 'write' ? ' <span class="pay-ref" style="font-size:11px;">Read and write</span>' : ''}</td><td><span class="pay-ref">${akEsc(k.prefix)}…</span></td><td>${akEsc(akDate(k.created_at))}</td><td>${akEsc(akRelative(k.last_used_at))}</td><td>${revoked ? 'Revoked ' + akEsc(akDate(k.revoked_at)) : 'Active'}</td>` +
       `<td>${revoked ? '' : `<button class="btn btn-sm btn-danger" data-kid="${akEsc(k.id)}" onclick="revokeApiKey(this)">Revoke</button>`}</td></tr>`;
   }).join('') || '<tr><td colspan="6" class="empty">No API keys yet. Create one to connect your own tools.</td></tr>';
 }
@@ -9425,6 +9429,7 @@ function openCreateApiKey(){
   if(quotaReached('api_keys')){ showUpgrade('api_keys'); return; }
   hideApiKeyReveal();
   document.getElementById('apikey-name').value = '';
+  const wr = document.getElementById('apikey-write'); if(wr) wr.checked = false;
   document.getElementById('apikey-create-error').textContent = '';
   document.getElementById('apikey-create').style.display = 'block';
   document.getElementById('apikey-name').focus();
@@ -9437,13 +9442,16 @@ async function submitCreateApiKey(){
   const name = document.getElementById('apikey-name').value.trim();
   if(!name){ errEl.textContent = 'Give the key a name, for example the tool that will use it.'; return; }
   apiKeyBusy = true; const btn = document.getElementById('apikey-submit'); btn.disabled = true;
-  const { data, error } = await sb.rpc('create_api_key', { p_name: name });
+  const wantWrite = !!(document.getElementById('apikey-write') || {}).checked;
+  const { data, error } = await sb.rpc('create_api_key', wantWrite ? { p_name: name, p_scope: 'write' } : { p_name: name });
   apiKeyBusy = false; btn.disabled = false;
+  if(error && /write_not_available/.test(String(error.message || ''))){ closeCreateApiKey(); whUpgrade('Keys with write access are available from the Operator plan.'); return; }
   if(error && handleFeatureError(error.message)){ return; }
   if(error || !data || !data.key){ errEl.textContent = akCleanMessage(error && error.message); return; }
   closeCreateApiKey();
   document.getElementById('apikey-reveal-value').textContent = data.key;
   document.getElementById('apikey-copy-btn').textContent = 'Copy';
+  const wn = document.getElementById('apikey-write-note'); if(wn) wn.style.display = data.scope === 'write' ? 'block' : 'none';
   document.getElementById('apikey-reveal').style.display = 'block';
   const list = await sb.rpc('list_api_keys');
   if(!list.error && Array.isArray(list.data)){ apiKeysList = list.data; renderApiKeysTable(); refreshQuotaButtons(); }
@@ -12396,6 +12404,7 @@ function renderSessions(){
 const sessionGroupNames = {}, sessionGroupRequested = new Set();
 function sessionCostCell(s){
   if(s.groupMode !== 'free' && s.groupMode !== 'discount') return fmtMoney(s.cost, s.currency);
+  if(s.payment === 'Operator charge') return '<b>Free</b> <span style="color:var(--text-muted);">\u00b7 Operator charge</span>' + (s.offered != null ? '<div style="font-size:11px;color:var(--text-muted);">value ' + fmtMoney(s.offered, s.currency) + '</div>' : '');
   const name = s.groupId && sessionGroupNames[s.groupId] ? accEsc(sessionGroupNames[s.groupId]) : 'access group';
   const offeredTxt = s.offered != null ? 'value offered ' + fmtMoney(s.offered, s.currency) : '';
   const small = (txt) => `<div style="font-size:11px;color:var(--text-muted);">${txt}</div>`;
