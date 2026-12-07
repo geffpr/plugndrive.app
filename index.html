@@ -1254,6 +1254,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
     <a class="navitem" data-page="chargers" onclick="showPage('chargers')"><span class="ic">⛽</span>Chargers</a>
     <a class="navitem" data-page="tariffs" onclick="showPage('tariffs')"><span class="ic">$</span>Tariffs<span class="nav-badge" id="tariffs-badge"></span></a>
     <a class="navitem" data-page="rfid" onclick="showPage('rfid')"><span class="ic">▭</span>RFID cards</a>
+    <a class="navitem" data-page="drivers" id="drivers-nav" onclick="showPage('drivers')" style="display:none;"><span class="ic">◉</span>Drivers</a>
     <a class="navitem" data-page="access" id="access-nav" onclick="showPage('access')" style="display:none;"><span class="ic">◇</span>Access</a>
     <a class="navitem" data-page="load" onclick="showPage('load')"><span class="ic">◔</span>Load management</a>
     <div class="nav-section-label" id="nav-lbl-activity" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:rgba(255,255,255,.45);padding:14px 10px 4px;">Activity</div>
@@ -3195,6 +3196,46 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
       </div>
 
       <!-- RFID -->
+      <div class="page" id="page-drivers">
+        <div id="drv-edit-panel" class="card card-pad" style="display:none;max-width:460px;margin-bottom:16px;">
+          <div style="font-weight:600;margin-bottom:8px;">Edit driver</div>
+          <div class="form-row"><label>Name</label><input type="text" id="drv-name" maxlength="120"></div>
+          <div class="form-row"><label>Phone (international format)</label><input type="text" id="drv-phone" placeholder="+27 82 123 4567" maxlength="30"></div>
+          <div class="form-row"><label>E-mail</label><input type="text" id="drv-email" maxlength="160"><div class="hint" id="drv-email-hint" style="margin-top:6px;"></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="drv-save" type="button" onclick="saveDriver()">Save</button>
+            <button class="btn" type="button" onclick="closeDriverEdit()">Cancel</button>
+          </div>
+          <div id="drv-error" style="color:var(--red, #c0392b);font-size:12px;margin-top:8px;"></div>
+        </div>
+        <div class="filters">
+          <select id="drv-client" onchange="renderDrivers()"></select>
+          <select id="drv-type" onchange="renderDrivers()">
+            <option value="all">All types</option>
+            <option value="resident">Residents</option>
+            <option value="guest">Guests</option>
+            <option value="web_customer">Web accounts</option>
+          </select>
+          <select id="drv-contact" onchange="renderDrivers()">
+            <option value="all">Any contact details</option>
+            <option value="nophone">No phone</option>
+            <option value="noemail">No e-mail</option>
+          </select>
+          <input class="search" type="text" id="drv-search" placeholder="Search name, phone, e-mail, unit or card..." oninput="renderDrivers()">
+          <button class="btn" type="button" onclick="resetDriverFilters()">Reset filters</button>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:10px;">
+            <span class="hint" id="drv-count"></span>
+            <button class="btn" type="button" data-write onclick="exportDriversCsv()">Export CSV</button>
+          </div>
+        </div>
+        <div class="card" style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Driver</th><th>Contact</th><th>Client · site · unit</th><th>Cards</th><th>Balance</th><th>Charges</th><th>Last charge</th><th></th></tr></thead>
+            <tbody id="drv-body"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="page" id="page-rfid">
         <!-- Shared with the card detail view below, so "Credit" works from either place -->
         <div id="admin-credit-panel" class="card card-pad" style="display:none;max-width:420px;margin-bottom:16px;">
@@ -4717,6 +4758,8 @@ function applyRoleBasedNav(){
   if(ratesNav) ratesNav.style.display = isPndAdmin ? '' : 'none';
   const feedsNav = document.getElementById('datafeeds-nav');
   if(feedsNav) feedsNav.style.display = isPndAdmin ? '' : 'none';
+  const driversNav = document.getElementById('drivers-nav');   // Drivers: Plug n Drive admin tool, nobody else sees it
+  if(driversNav) driversNav.style.display = isPndAdmin ? '' : 'none';
   const adminLabel = document.getElementById('admin-section-label');
   if(adminLabel) adminLabel.style.display = isPndAdmin ? '' : 'none';
   // Reporting, Load management, Access, My operators and API & Keys follow the plan (self-serve) or the manual
@@ -4895,7 +4938,7 @@ function payLabel(s){
   return web ? 'Bank card (QR code)' : (s.payment || '');
 }
 function mapRfid(r){ return {id:r.id, uid:r.uid, userId:r.user_id, complexId:r.location_id, status:r.status, number:r.card_number||null, ownerClientId:r.owner_client_id||null, vehicleName:r.vehicle_name||'', vehicleModel:r.vehicle_model||'', vehiclePlate:r.vehicle_plate||'', vehicleNote:r.vehicle_note||''}; }
-function mapUser(u){ return {id:u.id, name:u.name, unit:u.unit, locationId:u.location_id, role:u.role, phone:u.phone, email:u.email, balance:u.balance, balanceCurrency:u.balance_currency}; }
+function mapUser(u){ return {id:u.id, name:u.name, unit:u.unit, locationId:u.location_id, role:u.role, phone:u.phone, email:u.email, balance:u.balance, balanceCurrency:u.balance_currency, clientId:u.client_id||null, webCustomerId:u.web_customer_id||null, createdAt:u.created_at||null}; }
 function mapTariff(t){ return {id:t.id, locationId:t.location_id, chargerId:t.charger_id, priceDay:t.price_day, priceNight:t.price_night, nightStart:t.night_start, nightEnd:t.night_end, idleFeePerMin:t.idle_fee_per_min, idleGraceMinutes:t.idle_grace_minutes, monthlyFee:t.monthly_ocpp_fee, monthlyKwhIncluded:t.monthly_kwh_included, overagePrice:t.overage_price, currency:t.currency}; }
 // Whether a client's negotiated commission is currently in force is always
 // computed from these dates, never stored — so nothing has to run on a
@@ -5490,6 +5533,7 @@ const ROUTES = {
   team: () => '/team',
   yourbrand: () => '/yourbrand',
   pndteam: () => '/pndteam',
+  drivers: () => '/drivers',
   apikeys: () => '/apikeys',
   campaigns: () => '/campaigns',
   settings: () => '/settings',
@@ -5512,6 +5556,7 @@ function showPage(id, opts){
   if(currentMember) id = 'campaigns';   // an invited person has no other page
   if(isPndLimited() && !pndPageAllowed(id)) id = 'dashboard';   // a limited Plug n Drive member only reaches the sections they were given
   if(id === 'pndteam' && !pndCanManageTeam()) id = 'dashboard';
+  if(id === 'drivers' && !(currentStaff && currentStaff.role === 'plugndrive_admin')) id = 'dashboard';   // Plug n Drive only
   if(isTeam() && !teamPageAllowed(id)) id = 'dashboard';   // a team member only reaches the sections they were given
   if(id === 'team' && !(currentStaff && currentStaff.role === 'client_admin')) id = 'dashboard';
   if(id === 'yourbrand' && !ybAllowed()) id = 'dashboard';
@@ -5535,7 +5580,7 @@ function showPage(id, opts){
   const parentNav = { addsite:'sites', addcharger:'chargers', addclient:'clients' };
   const navEl = document.querySelector(`.navitem[data-page="${parentNav[id] || id}"]`);
   if(navEl) navEl.classList.add('active');
-  const titles={billing:'Billing',dashboard:'Dashboard',sites:'Sites',addsite:'Add site',chargers:'Chargers',addcharger:'Add charger',sessions:'Sessions',rfid:'RFID cards',load:'Load management',tariffs:'Tariffs',clients:'Clients',addclient:'Add client',myoperators:'My operators',team:'Team',apikeys:'API & Keys',campaigns:'Campaigns',walletactivity:'Wallet activity',payments:'Payments',shop:'Shop',proshop:'Shop',photos:'Site photos',settings:'Settings',exchangerates:'Exchange rates',datafeeds:'Data feeds',reporting:'Reporting',access:'Access',fleet:'Fleet Control',pndteam:'Team',yourbrand:'Your brand'};
+  const titles={billing:'Billing',dashboard:'Dashboard',sites:'Sites',addsite:'Add site',chargers:'Chargers',addcharger:'Add charger',sessions:'Sessions',rfid:'RFID cards',drivers:'Drivers',load:'Load management',tariffs:'Tariffs',clients:'Clients',addclient:'Add client',myoperators:'My operators',team:'Team',apikeys:'API & Keys',campaigns:'Campaigns',walletactivity:'Wallet activity',payments:'Payments',shop:'Shop',proshop:'Shop',photos:'Site photos',settings:'Settings',exchangerates:'Exchange rates',datafeeds:'Data feeds',reporting:'Reporting',access:'Access',fleet:'Fleet Control',pndteam:'Team',yourbrand:'Your brand'};
   document.getElementById('topbar-title').textContent = titles[id];
   if(!opts.skipNav) navigate(ROUTES[id] ? ROUTES[id]() : '/'+id);
   if(id==='sites') renderSites();
@@ -5555,6 +5600,7 @@ function showPage(id, opts){
   if(id==='team') renderTeam();
   if(id==='yourbrand') renderYourBrand();
   if(id==='pndteam') renderPndTeam();
+  if(id==='drivers') renderDrivers(true);
   applyPndReadOnly(id);
   updateDisplayBtn(id);
   if(id==='apikeys') renderApiKeys();
@@ -5578,7 +5624,7 @@ function routeFromLocation(){
   if(currentMember){ showPage('campaigns', {skipNav:true}); return; }
   const parts = location.pathname.split('/').filter(Boolean); // e.g. ['sites','<id>']
   const page = parts[0] || 'dashboard';
-  const knownPages = ['dashboard','sites','addsite','chargers','addcharger','sessions','rfid','load','tariffs','clients','addclient','myoperators','team','yourbrand','apikeys','campaigns','walletactivity','payments','shop','proshop','photos','settings','exchangerates','datafeeds','reporting','access','billing','fleet','pndteam'];
+  const knownPages = ['drivers','dashboard','sites','addsite','chargers','addcharger','sessions','rfid','load','tariffs','clients','addclient','myoperators','team','yourbrand','apikeys','campaigns','walletactivity','payments','shop','proshop','photos','settings','exchangerates','datafeeds','reporting','access','billing','fleet','pndteam'];
   if(!knownPages.includes(page)){ showPage('dashboard'); return; }
 
   showPage(page, {skipNav:true});
@@ -11701,6 +11747,156 @@ function startDisplayMode(){
   }, 60000);
 }
 
+// ---------------- DRIVERS (Plug n Drive only): who the drivers are, their contact details, edit and export ----------------
+let drvShowInactive = false, drvWeb = new Map(), drvEditingId = null, drvRows = [];
+const DRV_ACTIVE_DAYS = 90;
+const drvTypeLabel = r => r === 'guest' ? 'Guest' : r === 'web_customer' ? 'Web account' : 'Resident';
+function drvStats(){
+  const byUser = new Map();
+  sessions.forEach(x => {
+    if(!x.userId) return;
+    let a = byUser.get(x.userId); if(!a){ a = { n:0, kwh:0, spent:{}, last:null }; byUser.set(x.userId, a); }
+    a.n++; a.kwh += Number(x.kwh || 0);
+    if(x.cost != null) a.spent[x.currency || ''] = (a.spent[x.currency || ''] || 0) + Number(x.cost || 0);
+    if(!a.last || x.startedAt > a.last) a.last = x.startedAt;
+  });
+  return byUser;
+}
+function drvBuildRows(){
+  const stats = drvStats(), cardsBy = new Map();
+  rfidCards.forEach(c => { if(c.userId){ if(!cardsBy.has(c.userId)) cardsBy.set(c.userId, []); cardsBy.get(c.userId).push(c); } });
+  const since = Date.now() - DRV_ACTIVE_DAYS * 86400000;
+  return users.map(u => {
+    const cs = cardsBy.get(u.id) || [], st = stats.get(u.id) || { n:0, kwh:0, spent:{}, last:null };
+    const loc = locations.find(l => l.id === u.locationId), cl = clients.find(c => c.id === u.clientId);
+    const web = u.webCustomerId ? drvWeb.get(u.webCustomerId) : null;
+    const hasWeb = !!u.webCustomerId;
+    return { u, cards:cs, st, web, hasWeb, client: cl ? cl.name : '', site: loc ? loc.name : '',
+      active: cs.length > 0 || hasWeb || (st.last && new Date(st.last).getTime() >= since) };
+  });
+}
+function drvFiltered(){
+  const q = (document.getElementById('drv-search').value || '').trim().toLowerCase();
+  const cf = document.getElementById('drv-client').value, tf = document.getElementById('drv-type').value, kf = document.getElementById('drv-contact').value;
+  let rows = drvBuildRows().filter(r => {
+    if(cf !== 'all' && r.u.clientId !== cf) return false;
+    if(tf !== 'all' && r.u.role !== tf) return false;
+    if(kf === 'nophone' && r.u.phone) return false;
+    if(kf === 'noemail' && r.u.email) return false;
+    if(q){
+      const hay = [r.u.name, r.u.phone, r.u.email, r.u.unit, r.client, r.site].concat(r.cards.map(c => (c.number || '') + ' ' + (c.uid || ''))).join(' ').toLowerCase();
+      const digits = q.replace(/\D/g, '');
+      if(!hay.includes(q) && !(digits.length >= 3 && String(r.u.phone || '').replace(/\D/g, '').includes(digits))) return false;
+    }
+    return true;
+  });
+  const searching = !!q || cf !== 'all' || tf !== 'all' || kf !== 'all';
+  const inactive = rows.filter(r => !r.active).length;
+  if(!drvShowInactive && !searching) rows = rows.filter(r => r.active);
+  rows.sort((a, b) => (b.st.last || '').localeCompare(a.st.last || '') || String(a.u.name || '').localeCompare(String(b.u.name || ''), undefined, { numeric:true }));
+  return { rows, inactive, searching };
+}
+async function renderDrivers(reload){
+  const body = document.getElementById('drv-body'); if(!body) return;
+  if(reload){
+    drvShowInactive = false; closeDriverEdit();
+    try {
+      const { data } = await sb.from('web_customers').select('id, auth_user_id, name, email, phone');
+      drvWeb = new Map((data || []).map(w => [w.id, w]));
+    } catch(e){ /* the list still works without the web account details */ }
+    const sel = document.getElementById('drv-client'), keep = sel.value;
+    sel.innerHTML = '<option value="all">All clients</option>' + clients.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map(c => `<option value="${escHtml(c.id)}">${escHtml(c.name)}</option>`).join('');
+    if(keep && Array.from(sel.options).some(o => o.value === keep)) sel.value = keep;
+  }
+  const { rows, inactive, searching } = drvFiltered();
+  drvRows = rows;
+  const money = r => { const k = Object.keys(r.st.spent); return k.length ? k.map(c => fmtMoney(r.st.spent[c], c)).join(' + ') : ''; };
+  let html = rows.map(r => {
+    const u = r.u, bal = u.balance != null ? fmtMoney(u.balance, u.balanceCurrency) : '-';
+    const cards = r.cards.length ? r.cards.map(c => escHtml(c.number || c.uid)).join('<br>') : (r.hasWeb ? '<span style="color:var(--text-secondary);">Web account</span>' : '-');
+    const where = [r.client, r.site, u.unit].filter(Boolean).map(escHtml).join(' · ') || '-';
+    const last = r.st.last ? new Date(r.st.last).toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }) : '-';
+    return `<tr style="${r.active ? '' : 'opacity:.55;'}"><td>${escHtml(u.name || '(no name)')}<div style="color:var(--text-secondary);font-size:12px;">${drvTypeLabel(u.role)}</div></td>
+      <td>${u.phone ? escHtml(u.phone) : '<span style="color:var(--text-secondary);">no phone</span>'}<div style="color:var(--text-secondary);font-size:12px;">${u.email ? escHtml(u.email) : 'no e-mail'}</div></td>
+      <td>${where}</td><td>${cards}</td><td>${bal}</td>
+      <td>${r.st.n}${r.st.n ? `<div style="color:var(--text-secondary);font-size:12px;">${r.st.kwh.toFixed(1)} kWh${money(r) ? ' · ' + money(r) : ''}</div>` : ''}</td>
+      <td>${last}</td><td><button class="btn btn-sm" type="button" data-write onclick="openDriverEdit('${escHtml(u.id)}')">Edit</button></td></tr>`;
+  }).join('');
+  if(!rows.length) html = '<tr><td colspan="8" style="text-align:center;color:var(--text-secondary);padding:18px;">No driver matches.</td></tr>';
+  if(!drvShowInactive && !searching && inactive) html += `<tr class="rowlink" onclick="drvShowInactive=true;renderDrivers()"><td colspan="8" style="text-align:center;color:var(--text-secondary);font-size:12.5px;padding:12px;">Show ${inactive} other driver${inactive > 1 ? 's' : ''} (no card, no web account and no charge in the last ${DRV_ACTIVE_DAYS} days)</td></tr>`;
+  else if(drvShowInactive && inactive) html += `<tr class="rowlink" onclick="drvShowInactive=false;renderDrivers()"><td colspan="8" style="text-align:center;color:var(--text-secondary);font-size:12.5px;padding:12px;">Hide the ${inactive} other driver${inactive > 1 ? 's' : ''}</td></tr>`;
+  body.innerHTML = html;
+  document.getElementById('drv-count').textContent = rows.length + ' shown';
+}
+function resetDriverFilters(){
+  ['drv-client','drv-type','drv-contact'].forEach(id => { document.getElementById(id).value = 'all'; });
+  document.getElementById('drv-search').value = ''; drvShowInactive = false; renderDrivers();
+}
+function openDriverEdit(id){
+  const u = users.find(x => x.id === id); if(!u) return;
+  drvEditingId = id;
+  document.getElementById('drv-name').value = u.name || '';
+  document.getElementById('drv-phone').value = u.phone || '';
+  const web = u.webCustomerId;
+  const em = document.getElementById('drv-email'); em.value = u.email || (web && drvWeb.get(web) ? drvWeb.get(web).email || '' : '');
+  em.disabled = !!web;
+  document.getElementById('drv-email-hint').textContent = web ? 'This is the driver’s web login. It cannot be changed here, or the driver could no longer sign in.' : '';
+  document.getElementById('drv-error').textContent = '';
+  document.getElementById('drv-edit-panel').style.display = '';
+  document.getElementById('drv-edit-panel').scrollIntoView({ block:'nearest' });
+}
+function closeDriverEdit(){ drvEditingId = null; const p = document.getElementById('drv-edit-panel'); if(p) p.style.display = 'none'; }
+async function saveDriver(){
+  const u = users.find(x => x.id === drvEditingId); if(!u) return;
+  const err = document.getElementById('drv-error'); err.textContent = '';
+  const name = document.getElementById('drv-name').value.trim().replace(/\s+/g, ' ');
+  let phone = document.getElementById('drv-phone').value.trim().replace(/\s+/g, ' ');
+  const email = document.getElementById('drv-email').value.trim().toLowerCase();
+  if(!name){ err.textContent = 'The name is required.'; return; }
+  if(phone){
+    const digits = phone.replace(/\D/g, '');
+    if(!/^\+[0-9 ()\-.]+$/.test(phone) || digits.length < 8 || digits.length > 15){ err.textContent = 'The phone number must be in international format, for example +27 82 123 4567.'; return; }
+  }
+  if(!u.webCustomerId && email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ err.textContent = 'This e-mail address does not look right.'; return; }
+  const btn = document.getElementById('drv-save'); btn.disabled = true;
+  try {
+    const patch = u.webCustomerId ? { name, phone: phone || null } : { name, phone: phone || null, email: email || null };
+    const { error } = await sb.from('users').update(patch).eq('id', u.id);
+    if(error) throw error;
+    if(u.webCustomerId){
+      const { error: e2 } = await sb.from('web_customers').update({ name, phone: phone || null }).eq('id', u.webCustomerId);
+      if(e2) throw e2;
+      const w = drvWeb.get(u.webCustomerId); if(w){ w.name = name; w.phone = phone || null; }
+    }
+    Object.assign(u, { name, phone: phone || null }); if(!u.webCustomerId) u.email = email || null;
+    closeDriverEdit(); renderDrivers();
+  } catch(e){
+    err.textContent = 'Could not save: ' + (e && e.message ? e.message : 'unknown error');
+  } finally { btn.disabled = false; }
+}
+// CSV cell that a spreadsheet cannot take for a formula (names and e-mails starting with = + - @); a clean phone number is kept as text.
+function drvCsvCell(v, isPhone){
+  v = v == null ? '' : String(v);
+  if(isPhone && /^\+[0-9 ]+$/.test(v)) v = '="' + v + '"';
+  else if(/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+  return /[",\n;\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+function exportDriversCsv(){
+  if(!drvRows.length) return;
+  const head = ['Name','Type','Phone','E-mail','Client','Site','Unit','Cards','Balance','Balance currency','Charges','kWh','Spent','Last charge','Created'];
+  const body = drvRows.map(r => {
+    const u = r.u, spent = Object.keys(r.st.spent).map(c => (c ? c + ' ' : '') + r.st.spent[c].toFixed(2)).join(' + ');
+    return [u.name, drvTypeLabel(u.role), u.phone, u.email, r.client, r.site, u.unit, r.cards.map(c => c.number || c.uid).join(' | '),
+      u.balance != null ? Number(u.balance).toFixed(2) : '', u.balanceCurrency, r.st.n, r.st.kwh.toFixed(2), spent, r.st.last ? r.st.last.slice(0, 10) : '', u.createdAt ? String(u.createdAt).slice(0, 10) : '']
+      .map((v, i) => drvCsvCell(v, i === 2)).join(',');
+  });
+  const csv = '﻿' + head.join(',') + '\r\n' + body.join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = 'drivers-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
 // ---------------- PLUG N DRIVE TEAM (owner / admin / limited) ----------------
 // Every Plug n Drive login keeps the plugndrive_admin role. The level decides the rest: the owner and admins see everything,
 // a limited member only the sections they were given. The menu hides what a limited member has no right to; the database
@@ -11713,6 +11909,7 @@ const PND_SECTIONS = [
   { key:'chargers',  label:'Chargers and load',                hint:'Chargers, their status, and load management.' },
   { key:'tariffs',   label:'Tariffs',                          hint:'Prices per site and per charger.' },
   { key:'rfid',      label:'RFID, access and fleet',           hint:'Cards, access groups and Fleet Control.' },
+  { key:'drivers',   label:'Drivers',                          hint:'The list of drivers, their contact details and the export.' },
   { key:'sessions',  label:'Sessions',                         hint:'Charging sessions.' },
   { key:'finance',   label:'Wallet, payments and exchange rates', hint:'Wallet activity, payments and rates. Payouts and settlements stay with the owner and admins.' },
   { key:'shop',      label:'Shop',                             hint:'Shop orders and products.' },
@@ -11722,7 +11919,7 @@ const PND_SECTIONS = [
   { key:'datafeeds', label:'Data feeds and API',               hint:'Data feeds and API keys.' },
 ];
 const PND_PAGE_SECTION = { clients:'clients', addclient:'clients', sites:'sites', addsite:'sites', chargers:'chargers', addcharger:'chargers', load:'chargers',
-  tariffs:'tariffs', rfid:'rfid', access:'rfid', fleet:'rfid', sessions:'sessions', walletactivity:'finance', payments:'finance', exchangerates:'finance',
+  tariffs:'tariffs', rfid:'rfid', access:'rfid', fleet:'rfid', drivers:'drivers', sessions:'sessions', walletactivity:'finance', payments:'finance', exchangerates:'finance',
   shop:'shop', proshop:'shop', photos:'photos', reporting:'reporting', campaigns:'campaigns', datafeeds:'datafeeds', apikeys:'datafeeds' };
 function isPndLimited(){ return !!(currentStaff && currentStaff.role === 'plugndrive_admin' && pndAccess && pndAccess.level === 'limited'); }
 function pndCanManageTeam(){ return !!(currentStaff && currentStaff.role === 'plugndrive_admin' && pndAccess && (pndAccess.level === 'owner' || pndAccess.level === 'admin')); }
