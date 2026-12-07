@@ -4881,8 +4881,8 @@ let users = [];
 let tariffs = [];
 let clients = [];
 
-function mapLocation(l){ return {id:l.id, name:l.name, type:l.type, parentId:l.parent_id, city:l.city, address:l.address, capacityKVA:l.capacity_kva, currency:l.currency, clientId:l.client_id, timezone:l.timezone, contactName:l.contact_name, contactPhone:l.contact_phone, contactEmail:l.contact_email, status:l.status, code:l.code, loadManagementEnabled:l.load_management_enabled, latitude:l.latitude, longitude:l.longitude, siteDescription:l.site_description, accessMode:l.access_mode, hostPhone:l.host_phone, openingHours:l.opening_hours||null, ocpiPublish:!!l.ocpi_publish, hoursMode:l.hours_mode||null, accessRestriction:l.access_restriction||null, parkingFeatures:Array.isArray(l.parking_features)?l.parking_features:[], siteServices:(l.site_services&&typeof l.site_services==='object')?l.site_services:{}}; }
-function mapCharger(c){ return {id:c.id, locationId:c.location_id, name:c.name, ocppId:c.ocpp_id, vendor:c.vendor, connector:c.connector, powerKW:c.power_kw, ocpp:c.ocpp_version, status:c.status, currentKW:c.current_kw, ocppPassword:c.ocpp_password, lastSeenAt:c.last_seen_at, ocppStatus:c.ocpp_status, listedPublicly:c.listed_publicly, loadPriority:!!c.load_priority, outOfService:!!c.out_of_service, oosReason:c.out_of_service_reason||'', oosAt:c.out_of_service_at||null, oosBy:c.out_of_service_by||'', connectors:Number(c.connectors)>1?Number(c.connectors):1, connectorTypes:Array.isArray(c.connector_types)?c.connector_types:null, connectorStatus:c.connector_status||null, connectorsKnown:(c.connectors!==undefined && c.connector_types!==undefined), smartCharging:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='SupportedFeatureProfiles'):null; return !!(k && /SmartCharging/.test(String(k.value||''))); })(), announcedConnectors:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='NumberOfConnectors'):null; const n=k?Number(k.value):0; return n>0?n:0; })()}; }
+function mapLocation(l){ return {id:l.id, name:l.name, type:l.type, parentId:l.parent_id, city:l.city, address:l.address, capacityKVA:l.capacity_kva, currency:l.currency, clientId:l.client_id, timezone:l.timezone, contactName:l.contact_name, contactPhone:l.contact_phone, contactEmail:l.contact_email, status:l.status, code:l.code, loadManagementEnabled:l.load_management_enabled, loadSharingEnabled:!!l.load_sharing_enabled, sharingKnown:(l.load_sharing_enabled!==undefined), latitude:l.latitude, longitude:l.longitude, siteDescription:l.site_description, accessMode:l.access_mode, hostPhone:l.host_phone, openingHours:l.opening_hours||null, ocpiPublish:!!l.ocpi_publish, hoursMode:l.hours_mode||null, accessRestriction:l.access_restriction||null, parkingFeatures:Array.isArray(l.parking_features)?l.parking_features:[], siteServices:(l.site_services&&typeof l.site_services==='object')?l.site_services:{}}; }
+function mapCharger(c){ return {id:c.id, locationId:c.location_id, name:c.name, ocppId:c.ocpp_id, vendor:c.vendor, connector:c.connector, powerKW:c.power_kw, ocpp:c.ocpp_version, status:c.status, currentKW:c.current_kw, ocppPassword:c.ocpp_password, lastSeenAt:c.last_seen_at, ocppStatus:c.ocpp_status, listedPublicly:c.listed_publicly, loadPriority:!!c.load_priority, outOfService:!!c.out_of_service, oosReason:c.out_of_service_reason||'', oosAt:c.out_of_service_at||null, oosBy:c.out_of_service_by||'', connectors:Number(c.connectors)>1?Number(c.connectors):1, connectorTypes:Array.isArray(c.connector_types)?c.connector_types:null, connectorStatus:c.connector_status||null, connectorsKnown:(c.connectors!==undefined && c.connector_types!==undefined), connectorLimits:(c.connector_limits && typeof c.connector_limits==='object' && !Array.isArray(c.connector_limits)) ? c.connector_limits : null, limitsKnown:(c.connector_limits!==undefined), smartCharging:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='SupportedFeatureProfiles'):null; return !!(k && /SmartCharging/.test(String(k.value||''))); })(), announcedConnectors:(()=>{ const k=Array.isArray(c.ocpp_config)?c.ocpp_config.find(x=>x&&x.key==='NumberOfConnectors'):null; const n=k?Number(k.value):0; return n>0?n:0; })()}; }
 function isWebSession(s){ return !!s && s.payment === 'QR code'; }   // started from the charge page by a web customer
 function mapSession(s){ return {id:s.id, chargerId:s.charger_id, userId:s.user_id, rfidCardId:s.rfid_card_id, kwh:s.kwh, cost:s.cost, currency:s.currency, startedAt:s.started_at, endedAt:s.ended_at, paymentStatus:s.payment_status, payment:s.payment_method, groupId:s.access_group_id, groupMode:s.group_pricing_mode, groupPercent:s.group_discount_percent, offered:s.offered_value, liveKwh:s.live_kwh, liveSoc:s.live_soc, liveCost:s.live_cost, connectorId:s.connector_id||null}; }
 // How a session was paid, in words. The stored payment_method stays 'QR code' / 'RFID card' (the reports count on it);
@@ -6342,7 +6342,8 @@ function renderChargerConnectors(c){
   if(!c.connectorsKnown) return;
   const isAdmin = currentStaff && currentStaff.role === 'plugndrive_admin';
   const types = c.connectorTypes && c.connectorTypes.length ? c.connectorTypes : [c.connector];
-  document.getElementById('cd-nconn').textContent = c.connectors > 1 ? c.connectors + ' (' + types.map((t,i)=>'Connector ' + (i+1) + ': ' + t).join(', ') + ')' : '1';
+  const limText = i => { const l = c.connectorLimits && c.connectorLimits[String(i+1)]; if(!l) return ''; const bits = []; if(Number(l.phases) === 1) bits.push('single phase'); if(Number(l.phases) === 3) bits.push('three phase'); if(Number(l.max_kw) > 0) bits.push('max ' + Number(l.max_kw) + ' kW'); return bits.length ? ' [' + bits.join(', ') + ']' : ''; };
+  document.getElementById('cd-nconn').textContent = c.connectors > 1 ? c.connectors + ' (' + types.map((t,i)=>'Connector ' + (i+1) + ': ' + t + limText(i)).join(', ') + ')' : '1' + (limText(0) ? limText(0) : '');
   document.getElementById('cd-nconn').style.display = '';
   document.getElementById('cd-nconn-edit').style.display = isAdmin ? '' : 'none';
   document.getElementById('cd-nconn-editor').style.display = 'none';
@@ -6364,12 +6365,23 @@ function renderEditTypes(){
   const n = Math.min(4, Math.max(1, Number(document.getElementById('cd-nconn-select').value) || 1));
   const box = document.getElementById('cd-nconn-types'); if(!box) return;
   const keep = {};
-  for(let i = 1; i <= 4; i++){ const sel = document.getElementById('cd-ctype-' + i); if(sel) keep[i] = { v: sel.value, o: (document.getElementById('cd-ctype-' + i + '-other') || {}).value || '' }; }
+  const keepLim = {};
+  for(let i = 1; i <= 4; i++){ const sel = document.getElementById('cd-ctype-' + i); if(sel) keep[i] = { v: sel.value, o: (document.getElementById('cd-ctype-' + i + '-other') || {}).value || '' };
+    const ph = document.getElementById('cd-cph-' + i), kw = document.getElementById('cd-ckw-' + i); if(ph && kw) keepLim[i] = { ph: ph.value, kw: kw.value }; }
   box.innerHTML = '';
   for(let i = 1; i <= n; i++){
     const wrap = document.createElement('div');
-    wrap.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:2px;">Connector ' + i + '</div>' + connectorTypeSelectHtml('cd-ctype-' + i, 'cdTypeChanged(' + i + ')');
+    wrap.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);margin-bottom:2px;">Connector ' + i + '</div>' + connectorTypeSelectHtml('cd-ctype-' + i, 'cdTypeChanged(' + i + ')') +
+      (c.limitsKnown ? '<div style="display:flex;gap:6px;align-items:center;margin-top:6px;">' +
+        '<select id="cd-cph-' + i + '" title="Used to share the site capacity. Auto guesses from the connector type."><option value="">Phases: auto</option><option value="1">Single phase</option><option value="3">Three phase</option></select>' +
+        '<input type="text" id="cd-ckw-' + i + '" inputmode="decimal" placeholder="Max kW" title="The most this connector can deliver. Leave empty when it is the charger rating." style="width:84px;border:1px solid var(--border);border-radius:8px;padding:6px 8px;"><span style="font-size:13px;">kW</span></div>' : '');
     box.appendChild(wrap);
+    if(c.limitsKnown){
+      const lim = (c.connectorLimits && c.connectorLimits[String(i)]) || {};
+      const kept = keepLim[i];
+      document.getElementById('cd-cph-' + i).value = kept ? kept.ph : (Number(lim.phases) === 1 || Number(lim.phases) === 3 ? String(lim.phases) : '');
+      document.getElementById('cd-ckw-' + i).value = kept ? kept.kw : (Number(lim.max_kw) > 0 ? String(Number(lim.max_kw)) : '');
+    }
     const saved = (c.connectorTypes && c.connectorTypes[i-1]) || (i === 1 ? c.connector : '') || 'Type 2';
     const sel = document.getElementById('cd-ctype-' + i), oth = document.getElementById('cd-ctype-' + i + '-other');
     const cur = keep[i] || (CONNECTOR_TYPES.includes(saved) && saved !== 'Other' ? { v: saved, o: '' } : { v: 'Other', o: saved });
@@ -6386,7 +6398,18 @@ async function saveConnectors(){
   const types = [];
   for(let i = 1; i <= n; i++) types.push(connectorTypeValue('cd-ctype-' + i));
   if(types.some(t => !t)){ note.textContent = 'Write the name of the connector (letters and numbers, up to 30 characters).'; return; }
-  const { data, error } = await sb.from('chargers').update({ connectors: n, connector_types: types }).eq('id', c.id).select();
+  // Phases and maximum power of each connector (used to share a site's capacity). Empty = the server guesses, as before.
+  const limits = {};
+  if(c.limitsKnown){
+    for(let i = 1; i <= n; i++){
+      const ph = document.getElementById('cd-cph-' + i).value;
+      const raw = String(document.getElementById('cd-ckw-' + i).value || '').replace(',', '.').trim();
+      const kw = raw === '' ? null : Number(raw);
+      if(kw !== null && !(kw > 0 && kw <= 350)){ note.textContent = 'Connector ' + i + ': the maximum power must be a number of kW above 0 (up to 350).'; return; }
+      if(ph || kw !== null) limits[String(i)] = { ...(ph ? { phases: Number(ph) } : {}), ...(kw !== null ? { max_kw: Math.round(kw * 100) / 100 } : {}) };
+    }
+  }
+  const { data, error } = await sb.from('chargers').update({ connectors: n, connector_types: types, ...(c.limitsKnown ? { connector_limits: Object.keys(limits).length ? limits : null } : {}) }).eq('id', c.id).select();
   if(error || !data || !data.length){ note.textContent = error?.message || 'Could not save the number of connectors.'; return; }
   await loadAll();
   renderChargerDetail();
@@ -13210,6 +13233,25 @@ function renderLoad(){
         ${rows}
       </div>`;
     }
+    // Sharing the capacity between the charges in progress (Plug n Drive admins switch it on; the others see its state).
+    let shareHtml = '';
+    if(r.sharingKnown && r.loadManagementEnabled){
+      const isAdmin = currentStaff && currentStaff.role === 'plugndrive_admin';
+      const noControl = under.filter(c => !c.smartCharging);
+      shareHtml = `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <div style="font-weight:600;font-size:13px;">Share the capacity between charges</div>
+          ${isAdmin
+            ? `<input type="checkbox" class="tg" ${r.loadSharingEnabled ? 'checked' : ''} onchange="toggleLoadSharing('${r.id}', this.checked)">`
+            : `<span style="font-size:13px;color:var(--text-muted);">${r.loadSharingEnabled ? 'On' : 'Off'}</span>`}
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${r.loadSharingEnabled
+          ? 'Every charge in progress gets a fair share of the site capacity: priority chargers first, then an equal share. When there is not enough power for the minimum of 6 A, the latest arrival is paused until power is free. Drivers are told by SMS.'
+          : 'Off: a new charge is refused when the site is full. Turn it on to let charges share the capacity instead.'}${!isAdmin && !r.loadSharingEnabled ? ' Ask Plug n Drive to turn it on.' : ''}</div>
+        ${r.loadSharingEnabled && !(r.capacityKVA > 0) ? '<div style="font-size:12px;color:var(--red,#c0392b);margin-top:4px;">Set the capacity of this site: sharing does nothing without it.</div>' : ''}
+        ${r.loadSharingEnabled && noControl.length ? `<div style="font-size:12px;color:var(--amber, #b45309);margin-top:4px;">${noControl.length} charger${noControl.length > 1 ? 's' : ''} cannot be power controlled yet (${noControl.map(c => escHtml(c.name)).join(', ')}): counted, never limited.</div>` : ''}
+      </div>`;
+    }
     return `<div class="card card-pad" style="margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <div><div style="font-weight:600;">${r.name}</div><div class="path">${r.city||''} · ${under.length} chargers</div></div>
@@ -13222,7 +13264,8 @@ function renderLoad(){
         <div class="gauge-bar"><div class="gauge-fill ${fillClass}" style="width:${pct}%;"></div></div>
         <div class="gauge-labels"><span>${used} kW used</span><span>${cap} kVA capacity</span></div>
       </div>
-      ${r.loadManagementEnabled ? '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">A new charging session that would exceed this site\'s capacity is refused (not power-shared) until room frees up.</div>' : ''}
+      ${r.loadManagementEnabled && !r.loadSharingEnabled && !r.sharingKnown ? '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">A new charging session that would exceed this site\'s capacity is refused (not power-shared) until room frees up.</div>' : ''}
+      ${shareHtml}
       ${prioHtml}
     </div>`;
   }).join('');
@@ -13232,6 +13275,20 @@ async function toggleChargerPriority(chargerId, checked){
   if(error || !data || !data.length) toastErr(error ? error.message : 'You cannot change this setting on this account. Ask Plug n Drive.');
   await loadAll();
   renderLoad();   // shows what is really saved
+}
+async function toggleLoadSharing(locationId, enabled){
+  const loc = locations.find(l => l.id === locationId);
+  if(enabled && !(loc && Number(loc.capacityKVA) > 0)){ toastErr('Set the capacity of this site first.'); renderLoad(); return; }
+  const apply = async () => {
+    const { data, error } = await sb.from('locations').update({ load_sharing_enabled: enabled }).eq('id', locationId).select();
+    if(error){ if(!handleFeatureError(error.message)) toastErr(error.message); }
+    else if(!data || !data.length) toastErr('You cannot change this setting on this account. Ask Plug n Drive.');
+    await loadAll();
+    renderLoad();
+  };
+  if(!enabled){ await apply(); return; }
+  renderLoad();   // the switch shows what is really saved until the choice is confirmed
+  showModal('Share the capacity?', 'From now on the charges in progress at this site share its capacity. A charge can be slowed down, and the latest arrival paused when there is not enough power. Drivers get an SMS.', () => { closeModal(); apply(); }, 'Turn on');
 }
 async function toggleLoadManagement(locationId, enabled){
   const { data: lmData, error: lmErr } = await sb.from('locations').update({ load_management_enabled: enabled }).eq('id', locationId).select();
