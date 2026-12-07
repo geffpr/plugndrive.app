@@ -5680,7 +5680,7 @@ function renderDashboard(){
     const cardholder = activeSession ? users.find(u=>u.id===activeSession.userId) : null;
     // A charger with several connectors: one line per connector, each with its own status, power and driver.
     if(c.connectors > 1){
-      return connectorLines(c).map(k => `<tr class="rowlink" style="${problem ? 'background:#fdecea;' : ''}${dormant ? 'opacity:.55;' : ''}" onclick="openCharger('${c.id}')">
+      return connectorLines(c).map(k => `<tr class="rowlink" style="${problem ? 'background:#fdecea;' : ''}${dormant ? 'opacity:.55;' : ''}" onclick="openCharger('${c.id}', {connector:${k.n}})">
       <td>${escHtml(c.name)} <span style="color:var(--text-secondary);font-size:12.5px;">· Connector ${k.n}${k.type ? ' (' + escHtml(k.type) + ')' : ''}</span></td>
       <td class="path">${pathOf(c.locationId)}</td>
       <td>${client ? client.name : '-'}</td>
@@ -5960,7 +5960,7 @@ function renderChargers(){
     const hot = rank(c) === 1 ? 'background:#fdecea;' : '';
     // A charger with several connectors: one line per connector, each with its own status, driver and power.
     if(c.connectors > 1){
-      return connectorLines(c).map(k => `<tr class="rowlink" style="${hot}${dim}" onclick="openCharger('${c.id}')">
+      return connectorLines(c).map(k => `<tr class="rowlink" style="${hot}${dim}" onclick="openCharger('${c.id}', {connector:${k.n}})">
       <td>${escHtml(c.name)} <span style="color:var(--text-secondary);font-size:12.5px;">· Connector ${k.n}${k.type ? ' (' + escHtml(k.type) + ')' : ''}</span></td><td class="path">${pathOf(c.locationId)}</td>
       <td>${statusBadge(k.status, c)}</td>
       <td>${livenessDot(c.lastSeenAt)}${fmtLastSeen(c.lastSeenAt)}</td>
@@ -6040,6 +6040,8 @@ let currentChargerId = null;
 let chargerDetailOrigin = { type: 'chargers' };
 function openCharger(id, opts){
   opts = opts || {};
+  // A click on a connector row opens the charger with that connector already chosen in the Action section.
+  if(opts.connector >= 1){ actConn = Number(opts.connector); actConnFor = id; }
   currentChargerId = id;
   rememberCharger(id);
   chargerPasswordVisible = false;
