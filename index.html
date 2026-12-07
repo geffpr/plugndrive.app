@@ -11771,7 +11771,9 @@ function drvBuildRows(){
     const loc = locations.find(l => l.id === u.locationId), cl = clients.find(c => c.id === u.clientId);
     const web = u.webCustomerId ? drvWeb.get(u.webCustomerId) : null;
     const hasWeb = !!u.webCustomerId;
-    return { u, cards:cs, st, web, hasWeb, client: cl ? cl.name : '', site: loc ? loc.name : '',
+    // A web account keeps its e-mail (its login) and sometimes its phone in the web account, not in the driver record.
+    return { u, cards:cs, st, web, hasWeb, email: u.email || (web && web.email) || null, phone: u.phone || (web && web.phone) || null,
+      client: cl ? cl.name : '', site: loc ? loc.name : '',
       active: cs.length > 0 || hasWeb || (st.last && new Date(st.last).getTime() >= since) };
   });
 }
@@ -11781,12 +11783,12 @@ function drvFiltered(){
   let rows = drvBuildRows().filter(r => {
     if(cf !== 'all' && r.u.clientId !== cf) return false;
     if(tf !== 'all' && r.u.role !== tf) return false;
-    if(kf === 'nophone' && r.u.phone) return false;
-    if(kf === 'noemail' && r.u.email) return false;
+    if(kf === 'nophone' && r.phone) return false;
+    if(kf === 'noemail' && r.email) return false;
     if(q){
-      const hay = [r.u.name, r.u.phone, r.u.email, r.u.unit, r.client, r.site].concat(r.cards.map(c => (c.number || '') + ' ' + (c.uid || ''))).join(' ').toLowerCase();
+      const hay = [r.u.name, r.phone, r.email, r.u.unit, r.client, r.site].concat(r.cards.map(c => (c.number || '') + ' ' + (c.uid || ''))).join(' ').toLowerCase();
       const digits = q.replace(/\D/g, '');
-      if(!hay.includes(q) && !(digits.length >= 3 && String(r.u.phone || '').replace(/\D/g, '').includes(digits))) return false;
+      if(!hay.includes(q) && !(digits.length >= 3 && String(r.phone || '').replace(/\D/g, '').includes(digits))) return false;
     }
     return true;
   });
@@ -11817,7 +11819,7 @@ async function renderDrivers(reload){
     const where = [r.client, r.site, u.unit].filter(Boolean).map(escHtml).join(' · ') || '-';
     const last = r.st.last ? new Date(r.st.last).toLocaleDateString('en-ZA', { day:'numeric', month:'short', year:'numeric' }) : '-';
     return `<tr style="${r.active ? '' : 'opacity:.55;'}"><td>${escHtml(u.name || '(no name)')}<div style="color:var(--text-secondary);font-size:12px;">${drvTypeLabel(u.role)}</div></td>
-      <td>${u.phone ? escHtml(u.phone) : '<span style="color:var(--text-secondary);">no phone</span>'}<div style="color:var(--text-secondary);font-size:12px;">${u.email ? escHtml(u.email) : 'no e-mail'}</div></td>
+      <td>${r.phone ? escHtml(r.phone) : '<span style="color:var(--text-secondary);">no phone</span>'}<div style="color:var(--text-secondary);font-size:12px;">${r.email ? escHtml(r.email) : 'no e-mail'}</div></td>
       <td>${where}</td><td>${cards}</td><td>${bal}</td>
       <td>${r.st.n}${r.st.n ? `<div style="color:var(--text-secondary);font-size:12px;">${r.st.kwh.toFixed(1)} kWh${money(r) ? ' · ' + money(r) : ''}</div>` : ''}</td>
       <td>${last}</td><td><button class="btn btn-sm" type="button" data-write onclick="openDriverEdit('${escHtml(u.id)}')">Edit</button></td></tr>`;
@@ -11836,9 +11838,9 @@ function openDriverEdit(id){
   const u = users.find(x => x.id === id); if(!u) return;
   drvEditingId = id;
   document.getElementById('drv-name').value = u.name || '';
-  document.getElementById('drv-phone').value = u.phone || '';
-  const web = u.webCustomerId;
-  const em = document.getElementById('drv-email'); em.value = u.email || (web && drvWeb.get(web) ? drvWeb.get(web).email || '' : '');
+  const web = u.webCustomerId, wc = web ? drvWeb.get(web) : null;
+  document.getElementById('drv-phone').value = u.phone || (wc && wc.phone) || '';
+  const em = document.getElementById('drv-email'); em.value = u.email || (wc && wc.email) || '';
   em.disabled = !!web;
   document.getElementById('drv-email-hint').textContent = web ? 'This is the driver’s web login. It cannot be changed here, or the driver could no longer sign in.' : '';
   document.getElementById('drv-error').textContent = '';
@@ -11886,7 +11888,7 @@ function exportDriversCsv(){
   const head = ['Name','Type','Phone','E-mail','Client','Site','Unit','Cards','Balance','Balance currency','Charges','kWh','Spent','Last charge','Created'];
   const body = drvRows.map(r => {
     const u = r.u, spent = Object.keys(r.st.spent).map(c => (c ? c + ' ' : '') + r.st.spent[c].toFixed(2)).join(' + ');
-    return [u.name, drvTypeLabel(u.role), u.phone, u.email, r.client, r.site, u.unit, r.cards.map(c => c.number || c.uid).join(' | '),
+    return [u.name, drvTypeLabel(u.role), r.phone, r.email, r.client, r.site, u.unit, r.cards.map(c => c.number || c.uid).join(' | '),
       u.balance != null ? Number(u.balance).toFixed(2) : '', u.balanceCurrency, r.st.n, r.st.kwh.toFixed(2), spent, r.st.last ? r.st.last.slice(0, 10) : '', u.createdAt ? String(u.createdAt).slice(0, 10) : '']
       .map((v, i) => drvCsvCell(v, i === 2)).join(',');
   });
