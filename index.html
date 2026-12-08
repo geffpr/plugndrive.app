@@ -6591,6 +6591,16 @@ async function toggleRemote(){
     openRemoteStartPicker();
     return;
   }
+  // Stopping a charge asks first, naming the connector and the driver, so a misclick on the wrong connector is caught.
+  const n = actConnSel(c);
+  const open = sessions.find(x => x.chargerId === c.id && !x.endedAt && (!n || Number(x.connectorId) === n));
+  const who = open ? (users.find(u => u.id === open.userId) || {}).name || (isWebSession(open) ? 'a web customer' : '') : '';
+  const part = open && open.liveKwh != null ? ` ${Number(open.liveKwh).toFixed(2)} kWh delivered so far.` : '';
+  showModal('Stop the charge?',
+    `${c.name}${n ? ', Connector ' + n : ''}${who ? ' (' + who + ')' : ''}.${part} The charge ends now.`,
+    () => { closeModal(); doRemoteStop(c); }, 'Yes, stop the charge');
+}
+async function doRemoteStop(c){
   const btn = document.getElementById('cd-remote-btn');
   const originalLabel = btn.textContent;
   btn.disabled = true;
