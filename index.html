@@ -5928,7 +5928,7 @@ function renderPower(c){
   el.style.display = show ? 'flex' : 'none';
 }
 let powerBusy = false;
-async function chargerPower(action){
+function chargerPower(action){
   const c = chargers.find(x=>x.id===currentChargerId); if(!c || powerBusy) return;
   const cn = actConnSel(c);
   let amps = null;
@@ -5936,6 +5936,14 @@ async function chargerPower(action){
     amps = Number(document.getElementById('cd-pw-amps').value);
     if(!Number.isInteger(amps) || amps < 6 || amps > 80){ toastErr('Enter a whole number of amps from 6 to 80. To stop the power, use Pause charge.'); return; }
   }
+  const where = `${c.name}${cn ? ', Connector ' + cn : ''}`;
+  const t = action === 'pause' ? ['Pause the charge?', `${where}. The charge stays open and the cable stays plugged in, but no power is delivered until you restore it.`, 'Yes, pause']
+    : action === 'resume' ? ['Back to full power?', `${where}. Any pause or limit on this charge is lifted.`, 'Yes, full power']
+    : ['Limit the power?', `${where}. The charge is limited to ${amps} A.`, 'Yes, limit to ' + amps + ' A'];
+  showModal(t[0], t[1], () => { closeModal(); doChargerPower(action, c, cn, amps); }, t[2]);
+}
+async function doChargerPower(action, c, cn, amps){
+  if(powerBusy) return;
   const ids = ['cd-pw-pause','cd-pw-resume','cd-pw-limit'];
   powerBusy = true; ids.forEach(i => { const b = document.getElementById(i); if(b) b.disabled = true; });
   try{
