@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
 :root{
   --navy:#0d1b3d;
@@ -2996,6 +2997,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                   <tr><td style="color:var(--text-muted);">Public link</td><td style="text-align:right;font-size:11px;">
                     <span id="cd-public-link" style="color:var(--blue-dark);word-break:break-all;"></span>
                     <a href="#" onclick="copyPublicLink();return false;" id="cd-copy-link" style="margin-left:6px;">Copy</a>
+                    <a href="#" onclick="openChargerQr();return false;" style="margin-left:8px;">QR codes</a>
                   </td></tr>
                 </table>
               </div>
@@ -3507,6 +3509,18 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
         </div>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="qr-bg" onclick="if(event.target===this)closeChargerQr()">
+  <div class="modal" style="width:560px;max-height:calc(100vh - 32px);overflow:auto;">
+    <h3>QR codes</h3>
+    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">One label per connector, to stick next to each plug. A driver who scans it lands on that connector only. The last label opens the whole charger.</div>
+    <div id="qr-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeChargerQr()">Close</button>
+      <button class="btn btn-primary" id="qr-print">Print all</button>
     </div>
   </div>
 </div>
@@ -6537,6 +6551,77 @@ async function toggleChargerListing(checked){
   }
   await loadAll();
   renderChargerDetail();   // shows what is really saved, so a failed change never looks applied
+}
+// ---- QR code labels for a charger (one per connector, plus the whole charger) ----
+const QR_NAVY = '#0d1b3d';
+function qrLabelImage(img, crop, dw, dh, ctx, x, y){ ctx.drawImage(img, crop[0], crop[1], crop[2], crop[3], x, y, dw, dh); }
+function qrLoadImg(src){ return new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+// Draws one label (A6 at 300 dpi) and returns the canvas.
+async function drawQrLabel(opts){
+  const W = 1240, H = 1748, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'), FONT = "Inter, 'Helvetica Neue', Arial, sans-serif";
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  // Brand band with the white logo
+  x.fillStyle = QR_NAVY; x.fillRect(0, 0, W, 170);
+  const white = await qrLoadImg(LOGO_WHITE_SRC);
+  if(white){ const h = 110, w = h * white.width / white.height; x.drawImage(white, (W - w) / 2, 30, w, h); }
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.fillStyle = QR_NAVY; x.font = `700 60px ${FONT}`;
+  let y = 290; x.fillText(opts.charger, W / 2, y);
+  x.font = `800 ${opts.connector ? 150 : 110}px ${FONT}`; y += 150;
+  x.fillText(opts.connector ? 'Connector ' + opts.connector : 'All connectors', W / 2, y);
+  if(opts.sub){ x.font = `500 44px ${FONT}`; x.fillStyle = '#5b6786'; y += 62; x.fillText(opts.sub, W / 2, y); }
+  // The QR code: high error correction so the logo in the middle never stops a scan
+  const qr = qrcode(0, 'H'); qr.addData(opts.url); qr.make();
+  const n = qr.getModuleCount(), quiet = 4, box = 860, m = Math.floor(box / (n + quiet * 2)), size = m * (n + quiet * 2);
+  const qx = Math.round((W - size) / 2), qy = 545;
+  x.fillStyle = '#fff'; x.fillRect(qx, qy, size, size); x.fillStyle = QR_NAVY;
+  for(let r = 0; r < n; r++) for(let c = 0; c < n; c++) if(qr.isDark(r, c)) x.fillRect(qx + (c + quiet) * m, qy + (r + quiet) * m, m, m);
+  // Car part of the logo on a white plate in the middle (about 5 % of the code)
+  const logo = await qrLoadImg(LOGO_SRC);
+  if(logo){
+    const pw = Math.round(size * 0.30), ph = Math.round(pw / 2), px = Math.round(qx + (size - pw) / 2), py = Math.round(qy + (size - ph) / 2);
+    x.fillStyle = '#fff'; x.beginPath(); x.roundRect(px - 8, py - 8, pw + 16, ph + 16, 22); x.fill();
+    qrLabelImage(logo, [70, 105, 350, 175], pw, ph, x, px, py);
+  }
+  y = qy + size + 115;
+  x.fillStyle = QR_NAVY; x.font = `800 84px ${FONT}`; x.fillText('Scan to charge', W / 2, y);
+  x.fillStyle = '#5b6786'; x.font = `500 52px ${FONT}`; x.fillText('Digitalize para carregar', W / 2, y + 74);
+  x.font = `500 30px ${FONT}`; x.fillText(opts.url.replace(/^https:\/\//, ''), W / 2, H - 50);
+  return cv;
+}
+let qrLabels = [];
+async function openChargerQr(){
+  const c = chargers.find(x => x.id === currentChargerId); if(!c) return;
+  if(typeof qrcode !== 'function'){ toastErr('The QR code tool did not load. Check your connection and reload the page.'); return; }
+  const base = `${PUBLIC_SITE_BASE}/charger/${c.id}`, n = Math.max(1, Number(c.connectors) || 1);
+  const items = [];
+  if(n > 1) for(let k = 1; k <= n; k++) items.push({ key: 'connector-' + k, title: 'Connector ' + k, sub: (c.connectorTypes && c.connectorTypes[k - 1]) || (k === 1 ? c.connector : '') || '', opts: { charger: c.name, connector: k, sub: (c.connectorTypes && c.connectorTypes[k - 1]) || (k === 1 ? c.connector : '') || '', url: `${base}?c=${k}` } });
+  items.push({ key: 'charger', title: n > 1 ? 'Whole charger' : 'Charger', sub: n > 1 ? 'All connectors' : (c.connector || ''), opts: { charger: c.name, connector: null, sub: n > 1 ? '' : (c.connector || ''), url: base } });
+  const list = document.getElementById('qr-list'); list.innerHTML = '<div style="font-size:13px;color:var(--text-muted);">Preparing…</div>';
+  document.getElementById('qr-bg').classList.add('open');
+  qrLabels = [];
+  try {
+    for(const it of items){ const cv = await drawQrLabel(it.opts); qrLabels.push({ it, cv, data: cv.toDataURL('image/png') }); }
+  } catch(e){ list.innerHTML = '<div style="font-size:13px;color:var(--red,#b91c1c);">Could not draw the QR codes.</div>'; return; }
+  list.innerHTML = qrLabels.map((l, i) => `<div style="border:1px solid var(--border);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+      <img src="${l.data}" alt="${escHtml(l.it.title)}" style="width:100%;height:auto;border-radius:6px;border:1px solid var(--border);">
+      <div style="font-weight:600;font-size:13px;">${escHtml(l.it.title)}${l.it.sub ? `<span style="font-weight:400;color:var(--text-muted);"> · ${escHtml(l.it.sub)}</span>` : ''}</div>
+      <button class="btn" onclick="downloadQr(${i})">Download PNG</button></div>`).join('');
+  document.getElementById('qr-print').onclick = printQr;
+}
+function closeChargerQr(){ document.getElementById('qr-bg').classList.remove('open'); qrLabels = []; }
+function downloadQr(i){
+  const l = qrLabels[i], c = chargers.find(x => x.id === currentChargerId); if(!l) return;
+  const a = document.createElement('a'); a.href = l.data;
+  a.download = ('qr-' + (c ? c.name : 'charger') + '-' + l.it.key + '.png').replace(/[^a-z0-9._-]+/gi, '-').toLowerCase();
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function printQr(){
+  if(!qrLabels.length) return;
+  const w = window.open('', '_blank'); if(!w){ toastErr('Allow pop-ups for this page to print the labels.'); return; }
+  w.document.write('<!doctype html><title>QR codes</title><style>@page{size:A6;margin:0}html,body{margin:0}img{display:block;width:105mm;height:148.5mm;page-break-after:always}</style>' + qrLabels.map(l => `<img src="${l.data}">`).join(''));
+  w.document.close(); w.onload = () => { w.focus(); w.print(); };
 }
 async function copyPublicLink(){
   const c = chargers.find(x=>x.id===currentChargerId);
