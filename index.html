@@ -882,6 +882,9 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
 .tg{-webkit-appearance:none;appearance:none;position:relative;display:inline-block;width:36px !important;height:21px !important;flex:none !important;margin:0 !important;padding:0 !important;border:0 !important;border-radius:12px !important;background:#cbd5e1;cursor:pointer;vertical-align:middle;transition:background .15s;box-shadow:none !important;}
 .tg:after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.25);}
 .tg:checked{background:#3a8fd4;}
+/* Form fields get a pale background and a white one while focused (.form-row input, :focus); a toggle keeps its own colours. */
+.tg:not(:checked){background:#cbd5e1 !important;}
+.tg:checked{background:#3a8fd4 !important;}
 .tg:checked:after{left:18px;}
 .tg:disabled{opacity:.45;cursor:not-allowed;}
 .tg:focus-visible{outline:2px solid var(--blue,#2b6cb0);outline-offset:2px;}
