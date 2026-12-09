@@ -5749,7 +5749,7 @@ function renderDashboard(){
       <td>${client ? client.name : '-'}</td>
       <td>${statusBadge(k.status, c)}</td>
       <td>${livenessDot(c.lastSeenAt)}${fmtLastSeen(c.lastSeenAt)}</td>
-      <td>${k.status==='Charging' && k.kw != null ? k.kw+' kW' : '-'}</td>
+      <td>${k.full ? 'Charge complete' : k.status==='Charging' && k.kw != null ? k.kw+' kW' : '-'}</td>
       <td>${k.who ? escHtml(k.who.name) + (k.who.unit && k.who.unit !== '-' ? ' · ' + escHtml(k.who.unit) : '') + (k.kwh != null ? ' · ' + k.kwh + ' kWh' : '') : '-'}</td>
       <td>${k.session ? 'In progress' : '-'}</td>
       <td>${healthBadge(c)}</td>
@@ -5761,7 +5761,7 @@ function renderDashboard(){
       <td>${client ? client.name : '-'}</td>
       <td>${statusBadge(c.status, c)}</td>
       <td>${livenessDot(c.lastSeenAt)}${fmtLastSeen(c.lastSeenAt)}</td>
-      <td>${c.status==='Charging' && c.currentKW != null ? c.currentKW+' kW' : '-'}</td>
+      <td>${c.status==='Charging' && carFull(c.ocppStatus) ? 'Charge complete' : c.status==='Charging' && c.currentKW != null ? c.currentKW+' kW' : '-'}</td>
       <td>${cardholder ? cardholder.name : (activeSession && activeSession.userId ? '<span style="color:var(--text-muted);">Roaming driver</span>' : '-')}</td>
       <td>${activeSession ? 'In progress' : '-'}</td>
       <td>${healthBadge(c)}</td>
@@ -5900,6 +5900,10 @@ function whoIsCharging(s){
   if(isWebSession(s)) return {name:'Web customer', unit:'-'};
   return s.userId ? {name:'Roaming driver', unit:'other network'} : {name:'Remote start', unit:'-'};
 }
+// The car has stopped drawing power (full or stopped by the car) but is still plugged in. The charge stays open: it is
+// still billed and can still be stopped, so the status itself stays 'Charging'.
+const OCPP_CAR_FULL = ['SuspendedEV','SuspendedEVSE','Finishing'];
+function carFull(ocpp){ return OCPP_CAR_FULL.indexOf(ocpp) >= 0; }
 function connectorLines(c){
   const out = [];
   for(let n = 1; n <= c.connectors; n++){
@@ -5908,7 +5912,7 @@ function connectorLines(c){
     const kw = raw && typeof raw === 'object' && raw.kw != null ? Number(raw.kw) : null;
     const s = sessions.find(x => x.chargerId === c.id && !x.endedAt && x.connectorId === n) || null;
     const status = c.status === 'Offline' ? 'Offline' : (ocpp ? connectorStatusInternal(ocpp) : (s ? 'Charging' : c.status));
-    out.push({n, type: c.connectorTypes && c.connectorTypes[n-1] || (n === 1 ? c.connector : ''), status, kw, session: s, who: whoIsCharging(s), kwh: s && s.liveKwh != null ? Number(s.liveKwh).toFixed(1) : null});
+    out.push({n, full: carFull(ocpp), type: c.connectorTypes && c.connectorTypes[n-1] || (n === 1 ? c.connector : ''), status, kw, session: s, who: whoIsCharging(s), kwh: s && s.liveKwh != null ? Number(s.liveKwh).toFixed(1) : null});
   }
   return out;
 }
@@ -6353,7 +6357,7 @@ function renderChargerLiveSession(c){
     const cards = connectorLines(c).filter(k => k.session).map(k => {
       const who = k.who ? k.who.name + (k.who.unit && k.who.unit !== '-' ? ' · ' + k.who.unit : '') : '';
       const t = k.session.startedAt ? new Date(k.session.startedAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
-      const bits = ['Connector ' + k.n, t ? 'Started at ' + t : '', payLabel(k.session), k.session.liveKwh != null ? Number(k.session.liveKwh).toFixed(2) + ' kWh so far' : '', k.session.liveSoc != null ? 'Battery ' + Math.round(Number(k.session.liveSoc)) + ' %' : '', k.kw != null && k.status === 'Charging' ? k.kw + ' kW' : ''].filter(Boolean).map(bEsc).join(' · ');
+      const bits = ['Connector ' + k.n, t ? 'Started at ' + t : '', payLabel(k.session), k.session.liveKwh != null ? Number(k.session.liveKwh).toFixed(2) + ' kWh so far' : '', k.session.liveSoc != null ? 'Battery ' + Math.round(Number(k.session.liveSoc)) + ' %' : '', k.full ? 'Charge complete, car still plugged in' : (k.kw != null && k.status === 'Charging' ? k.kw + ' kW' : '')].filter(Boolean).map(bEsc).join(' · ');
       return `<div class="card card-pad" style="margin-bottom:10px;"><div style="font-weight:600;font-size:15px;">${bEsc(who)}</div><div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${bits}</div></div>`;
     });
     el.innerHTML = cards.length ? '<div class="section-title">Charging now</div>' + cards.join('') : '';
@@ -6365,7 +6369,8 @@ function renderChargerLiveSession(c){
   const who = u ? u.name + (u.unit && u.unit !== '-' ? ' · ' + u.unit : '') : (isWebSession(s) ? 'Web customer' : s.userId ? 'Roaming driver (from another network member)' : 'Started remotely, no driver linked');
   const t = s.startedAt ? new Date(s.startedAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
   const bits = [t ? 'Started at ' + t : '', payLabel(s), s.liveKwh != null ? Number(s.liveKwh).toFixed(2) + ' kWh so far' : '', s.liveSoc != null ? 'Battery ' + Math.round(Number(s.liveSoc)) + ' %' : ''].filter(Boolean).map(bEsc).join(' · ');
-  el.innerHTML = `<div class="section-title">Charging now</div><div class="card card-pad" style="margin-bottom:14px;"><div style="font-weight:600;font-size:15px;">${bEsc(who)}</div><div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${bits}</div></div>`;
+  const doneNote = carFull(c.ocppStatus) ? '<div style="font-size:12.5px;color:#14663f;margin-top:6px;">Charge complete, car still plugged in. Idle fees may apply after the grace period.</div>' : '';
+  el.innerHTML = `<div class="section-title">Charging now</div><div class="card card-pad" style="margin-bottom:14px;"><div style="font-weight:600;font-size:15px;">${bEsc(who)}</div><div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${bits}</div>${doneNote}</div>`;
 }
 
 let chargerDetailPollInterval = null;
