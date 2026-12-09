@@ -12455,6 +12455,13 @@ function renderAddCharger(){
   const sel = document.getElementById('new-charger-location');
   sel.innerHTML = locations.filter(l=>!isArchivedLoc(l.id)).map(l=>`<option value="${l.id}">${pathOf(l.id)}</option>`).join('');
   if(addChargerPresetLocation){ sel.value = addChargerPresetLocation; addChargerPresetLocation = null; }
+  { const noSite = !sel.options.length;
+    sel.disabled = noSite;
+    if(noSite) sel.innerHTML = '<option value="">Create your site first</option>';
+    let hint = document.getElementById('new-charger-nosite');
+    if(!hint){ hint = document.createElement('div'); hint.id = 'new-charger-nosite'; hint.style.cssText = 'margin-top:8px;font-size:13px;'; sel.parentNode.appendChild(hint); }
+    hint.innerHTML = noSite ? 'A charger belongs to a site. <a href="#" onclick="showPage(\'addsite\');return false;" style="color:var(--accent,#0a7);font-weight:600;">Add your site first</a>, then come back here.' : '';
+  }
   document.getElementById('gen-ws-url').textContent = 'Not generated yet';
   document.getElementById('gen-auth').textContent = '-';
   document.getElementById('new-charger-name').value = '';
@@ -12475,6 +12482,7 @@ function renderAddCharger(){
   createdChargerId = null;
   pendingNewCharger = null;
   setAddChargerLocked(false);
+  if(!locations.some(l=>!isArchivedLoc(l.id))){ const gb = document.getElementById('gen-charger-btn'); if(gb) gb.disabled = true; sel.disabled = true; }
   resetConnTest();
 }
 function setAddChargerLocked(locked){
@@ -12568,6 +12576,7 @@ async function generateChargerInner(){
   if(power === null){ powerErr.textContent = POWER_ERROR_TEXT; return; }
   powerErr.textContent = '';
   const locId = document.getElementById('new-charger-location').value;
+  if(!locId){ document.getElementById('new-charger-name-error').textContent = 'Add your site first (Sites page), then you can add a charger.'; return; }
   const connector1 = document.getElementById('new-charger-connector').value;
   const nConn = newChargerConnectorCount();
   const connectorTypes = [];
@@ -12584,7 +12593,7 @@ async function generateChargerInner(){
   else {
     const { data, error } = await sb.rpc('reserve_charger_name', { p_location: locId, p_connector: nameConnector });
     if(error || typeof data !== 'string' || !data){
-      nameErr.textContent = /forbidden/.test(error?.message || '') ? 'You cannot add chargers to this site.' : 'Could not create the charger name. Please try again.';
+      nameErr.textContent = /forbidden/.test(error?.message || '') ? 'You cannot add chargers to this site.' : /site_code_missing/.test(error?.message || '') ? 'This site has no code yet. Please contact Plug n Drive support to set it.' : 'Could not create the charger name. Please try again.';
       return;
     }
     name = data;
