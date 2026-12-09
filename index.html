@@ -12460,7 +12460,7 @@ function renderAddCharger(){
     if(noSite) sel.innerHTML = '<option value="">Create your site first</option>';
     let hint = document.getElementById('new-charger-nosite');
     if(!hint){ hint = document.createElement('div'); hint.id = 'new-charger-nosite'; hint.style.cssText = 'margin-top:8px;font-size:13px;'; sel.parentNode.appendChild(hint); }
-    hint.innerHTML = noSite ? 'A charger belongs to a site. <a href="#" onclick="showPage(\'addsite\');return false;" style="color:var(--accent,#0a7);font-weight:600;">Add your site first</a>, then come back here.' : '';
+    hint.style.cssText = 'margin-top:8px;font-size:13px;'; hint.innerHTML = noSite ? 'A charger belongs to a site. <a href="#" onclick="showPage(\'addsite\');return false;" style="color:var(--accent,#0a7);font-weight:600;">Add your site first</a>, then come back here.' : '';
   }
   document.getElementById('gen-ws-url').textContent = 'Not generated yet';
   document.getElementById('gen-auth').textContent = '-';
@@ -12482,7 +12482,7 @@ function renderAddCharger(){
   createdChargerId = null;
   pendingNewCharger = null;
   setAddChargerLocked(false);
-  if(!locations.some(l=>!isArchivedLoc(l.id))){ const gb = document.getElementById('gen-charger-btn'); if(gb) gb.disabled = true; sel.disabled = true; }
+  if(!locations.some(l=>!isArchivedLoc(l.id))) sel.disabled = true;
   resetConnTest();
 }
 function setAddChargerLocked(locked){
@@ -12576,7 +12576,12 @@ async function generateChargerInner(){
   if(power === null){ powerErr.textContent = POWER_ERROR_TEXT; return; }
   powerErr.textContent = '';
   const locId = document.getElementById('new-charger-location').value;
-  if(!locId){ document.getElementById('new-charger-name-error').textContent = 'Add your site first (Sites page), then you can add a charger.'; return; }
+  if(!locId){
+    const h = document.getElementById('new-charger-nosite');
+    if(h){ h.style.cssText = 'margin-top:8px;font-size:14px;font-weight:600;padding:10px 12px;border-radius:8px;background:rgba(220,60,60,.1);'; h.scrollIntoView({behavior:'smooth', block:'center'}); }
+    toastErr('Add your site first (Sites page), then you can add a charger.');
+    return;
+  }
   const connector1 = document.getElementById('new-charger-connector').value;
   const nConn = newChargerConnectorCount();
   const connectorTypes = [];
