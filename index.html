@@ -3124,7 +3124,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                 <label>OCPP version</label>
                 <select id="new-charger-ocpp">
                   <option>1.6J</option>
-                  <option value="2.0.1" disabled>2.0.1 (coming soon)</option>
+                  <option value="2.0.1">2.0.1</option>
                 </select>
               </div>
               <div class="form-row">
@@ -6318,7 +6318,7 @@ function renderChargerDetail(){
   document.getElementById('cd-model').textContent = c.vendor || 'Not reported yet';
   document.getElementById('cd-connector').textContent = c.connector;
   document.getElementById('cd-power').textContent = c.powerKW + ' kW';
-  document.getElementById('cd-ws').textContent = `wss://ocpp.plugndrive.co.za/${c.ocppId}`;
+  document.getElementById('cd-ws').textContent = chargerWsUrl(c.ocpp, c.ocppId);
   document.getElementById('cd-chargeid').textContent = c.ocppId;
   renderChargerPasswordDisplay(c);
   renderChargerPublicInfo(c);
@@ -6661,10 +6661,14 @@ async function copyPublicLink(){
   catch { link.textContent = 'Copy failed'; }
   setTimeout(()=>{ link.textContent = 'Copy'; }, 1800);
 }
+// OCPP 1.6J chargers connect to the main server; OCPP 2.0.1 chargers connect to the 2.0.1 gateway, which talks to the same server.
+function chargerWsUrl(version, ocppId){
+  return (version === '2.0.1' ? 'wss://ocpp2.plugndrive.co.za/' : 'wss://ocpp.plugndrive.co.za/') + ocppId;
+}
 async function copyChargerField(kind, link){
   const c = chargers.find(x=>x.id===currentChargerId);
   if(!c) return;
-  const text = kind === 'ws' ? `wss://ocpp.plugndrive.co.za/${c.ocppId}` : kind === 'id' ? c.ocppId : (c.ocppPassword || '');
+  const text = kind === 'ws' ? chargerWsUrl(c.ocpp, c.ocppId) : kind === 'id' ? c.ocppId : (c.ocppPassword || '');
   if(!text) return;
   try { await navigator.clipboard.writeText(text); link.textContent = 'Copied'; }
   catch { link.textContent = 'Copy failed'; }
@@ -12631,7 +12635,7 @@ async function generateChargerInner(){
   resetConnTest();
   const saved = await saveNewChargerNow();
   if(!saved){ genBtn.disabled = false; genBtn.textContent = 'Generate connection details'; return; }
-  document.getElementById('gen-ws-url').textContent = `wss://ocpp.plugndrive.co.za/${id}`;
+  document.getElementById('gen-ws-url').textContent = chargerWsUrl(document.getElementById('new-charger-ocpp').value, id);
   document.getElementById('gen-auth').textContent = savedPassword;
   document.getElementById('test-conn-btn').disabled = false;
   setAddChargerLocked(true);
