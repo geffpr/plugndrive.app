@@ -74,7 +74,7 @@ code{background:var(--code);border-radius:6px;padding:2px 6px;font-size:.88em;wo
 <ol>
 <li>Open <b>Chargers</b> and click <b>+ Add charger</b>.</li>
 <li>Choose the site, give the charger a name (for example <i>Charger C1</i>), choose the connector type and enter its maximum power in kW (for example 7.4).</li>
-<li>Choose the OCPP version of your charger (<b>1.6J</b> for most chargers).</li>
+<li>Choose the OCPP version of your charger (<b>1.6J</b> for most chargers, <b>2.0.1</b> if your charger supports it).</li>
 <li>Click <b>Generate connection details</b>, then follow the next section to enter them in your charger.</li>
 </ol>
 </div>
@@ -111,9 +111,9 @@ code{background:var(--code);border-radius:6px;padding:2px 6px;font-size:.88em;wo
 <li><b>Charge point ID</b> (or charger ID, station ID): the last part of the URL, for example <code>your-charger-123</code>.</li>
 <li><b>Password</b> (or authorization key, Basic Auth password): the Auth password.</li>
 <li><b>Username</b>, if your charger asks for one: always the charge point ID.</li>
-<li><b>Protocol</b>: OCPP 1.6J over WebSocket.</li>
+<li><b>Protocol</b>: OCPP 1.6J or OCPP 2.0.1 over WebSocket, the version you chose when you added the charger. A 2.0.1 charger may list it as <code>ocpp2.0.1</code>.</li>
 </ul>
-<div class="note">Some chargers want the full URL in one field. Others want the address without the identifier in one field and the identifier in another. If your charger has a separate ID field, give it the base address <code>wss://ocpp.plugndrive.co.za</code> and the identifier on its own.</div>
+<div class="note">Some chargers want the full URL in one field. Others want the address without the identifier in one field and the identifier in another. If your charger has a separate ID field, give it the base address and the identifier on its own: <code>wss://ocpp.plugndrive.co.za</code> for an OCPP 1.6J charger, <code>wss://ocpp2.plugndrive.co.za</code> for an OCPP 2.0.1 charger.</div>
 </div>
 </details>
 <details>
@@ -133,7 +133,8 @@ code{background:var(--code);border-radius:6px;padding:2px 6px;font-size:.88em;wo
 <ul>
 <li>The URL is typed exactly as shown, starting with <code>wss://</code>, with no extra space at the end.</li>
 <li>The password is the one shown for this charger. If you generated the details more than once, use the latest ones.</li>
-<li>The charger is set to <b>OCPP 1.6J</b> and has been restarted after the change.</li>
+<li>The charger is set to the OCPP version you chose in the console (<b>1.6J</b> or <b>2.0.1</b>), and has been restarted after the change.</li>
+<li>The address matches that version: <code>ocpp</code> for 1.6J, <code>ocpp2</code> for 2.0.1.</li>
 <li>The charger has internet access (Wi-Fi, network cable or SIM card with data).</li>
 <li>The date and time of the charger are correct (some chargers refuse secure connections when their clock is wrong).</li>
 </ul>
