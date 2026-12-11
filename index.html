@@ -6812,6 +6812,16 @@ async function findCardForRemoteStart(){
   rspFoundCard = { uid: card.uid };
   document.getElementById('rsp-start-btn').disabled = !allow;
 }
+// The reason the charger server gave for refusing a remote start (the edge function hides it behind a generic error on any 4xx).
+async function remoteStartError(error, data){
+  let b = data && typeof data === 'object' ? data : null;
+  if(!b || !b.error){ try { b = await error.context.json(); } catch(e){ b = null; } }
+  const why = b && b.error ? String(b.error) : '';
+  if(why === 'connector busy') return 'Connector ' + (b.connectorId || '') + ' is busy' + (b.status ? ' (' + b.status + ')' : '') + '. Unplug the vehicle from it first, then try again.';
+  if(why === 'no free connector') return 'No free connector on this charger. Unplug a vehicle first, then try again.';
+  if(why === 'charger out of service') return 'This charger is out of service.';
+  return 'Could not reach the charger: ' + (why || error?.message || 'unknown error');
+}
 async function confirmRemoteStart(){
   if(!rspFoundCard) return;
   const c = chargers.find(x=>x.id===currentChargerId);
@@ -6824,7 +6834,7 @@ async function confirmRemoteStart(){
     body: { chargerId: c.id, action: 'start', idTag: rspFoundCard.uid, ...(actConnSel(c) ? { connectorId: actConnSel(c) } : {}) }
   });
   if(error || data?.error){
-    errEl.textContent = 'Could not reach the charger: ' + (data?.error || error.message);
+    errEl.textContent = await remoteStartError(error, data);
     btn.disabled = false;
     btn.textContent = 'Start charging';
     return;
