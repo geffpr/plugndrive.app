@@ -6976,10 +6976,20 @@ function renderChargerMaint(){
 }
 function openUnpair(){
   showModal('Unpair charger', 'This removes the charger from Plug n Drive and closes its WebSocket link. This cannot be undone.', async ()=>{
-    await sb.from('chargers').delete().eq('id', currentChargerId);
+    const { data: gone, error: delErr } = await sb.from('chargers').delete().eq('id', currentChargerId).select('id');
+    if(delErr || !gone || !gone.length){
+      closeModal();
+      const blocked = delErr && (delErr.code === '23503' || /foreign key|violates/i.test(delErr.message || ''));
+      toast(blocked
+        ? 'This charger could not be removed because it still has billing records linked to its sessions. It was kept as it is.'
+        : delErr ? 'The charger could not be removed: ' + delErr.message
+        : 'The charger could not be removed. You may not have the right to do this.', 'error');
+      return;
+    }
     closeModal();
     await loadAll();
     backToChargers();
+    toast('The charger was removed.');
   }, 'Unpair');
 }
 function backToChargers(){ stopChargerLivePolling(); document.getElementById('chargers-list-view').style.display='block'; document.getElementById('charger-detail-view').style.display='none'; renderChargers(); navigate(ROUTES.chargers()); }
