@@ -3455,6 +3455,26 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
       <!-- LOAD MANAGEMENT -->
       <div class="page" id="page-load">
         <div class="section-title">Site capacity</div>
+        <div class="filters">
+          <select id="load-client-filter" onchange="renderLoad()" style="display:none;"></select>
+          <select id="load-complex-filter" onchange="renderLoad()"></select>
+          <select id="load-state-filter" onchange="renderLoad()">
+            <option value="all">All states</option>
+            <option value="near">Above 70% used</option>
+            <option value="enforce_on">Capacity enforced</option>
+            <option value="enforce_off">Capacity not enforced</option>
+            <option value="sharing_on">Sharing on</option>
+            <option value="nocap">Capacity not set</option>
+          </select>
+          <select id="load-sort" onchange="renderLoad()">
+            <option value="all">Highest usage first</option>
+            <option value="name">Name A to Z</option>
+            <option value="cap">Largest capacity first</option>
+          </select>
+          <input class="search" type="text" id="load-search" placeholder="Search sites or chargers..." oninput="renderLoad()">
+          <button class="btn" type="button" onclick="resetFilters('load')">Reset filters</button>
+        </div>
+        <div id="load-summary" style="font-size:12px;color:var(--text-muted);margin:0 0 12px;"></div>
         <div id="load-list"></div>
       </div>
 
@@ -6005,6 +6025,7 @@ function resetFilters(page){
   const sets = {
     chargers: { selects: ['chg-complex-filter','chg-client-filter','chg-status-filter','chg-vis-filter'], inputs: ['chg-search'], render: () => renderChargers() },
     sessions: { selects: ['ses-complex-filter','ses-client-filter','ses-charger-filter','ses-period-filter','ses-type-filter','ses-pay-filter','ses-paystatus-filter'], inputs: ['ses-search','ses-from','ses-to'], render: () => renderSessions() },
+    load: { selects: ['load-client-filter','load-complex-filter','load-state-filter','load-sort'], inputs: ['load-search'], render: () => renderLoad() },
     rfid: { selects: ['rfid-complex-filter','rfid-client-filter','rfid-status-filter','rfid-balance-filter','rfid-owner-filter'], inputs: ['rfid-search'], render: () => renderRfid() },
   };
   const s = sets[page]; if(!s) return;
@@ -13706,13 +13727,53 @@ async function fleetSaveSchedule(){
 
 // Set to true once the charging server has the priority rule installed (until then the switches are saved but do nothing).
 const LM_PRIORITY_LIVE = true;
+// What the Site capacity page needs to know about one top-level site.
+function loadStat(r){
+  const under = chargers.filter(c=>{ const root=rootOf(c.locationId); return root && root.id===r.id; });
+  const used = under.filter(c=>c.status==='Charging').reduce((s,c)=>s+(c.currentKW||0),0);
+  const hasCap = Number(r.capacityKVA) > 0;
+  const cap = r.capacityKVA||1;
+  const pct = Math.min(100, Math.round(used/cap*100));
+  return { under, used, cap, pct, hasCap };
+}
 function renderLoad(){
-  const roots = activeRoots();
+  populateClientFilter('load-client-filter');
+  const clf = isPndAdmin() ? filterVal('load-client-filter') : 'all';
+  const allRoots = activeRoots();
+  fillFilterSelect('load-complex-filter', 'All sites', allRoots.filter(r=>clf==='all' || r.clientId===clf).map(r=>[r.id, r.name||'']));
+  const cxf = filterVal('load-complex-filter'), stf = filterVal('load-state-filter'), srt = filterVal('load-sort');
+  const q = ((document.getElementById('load-search')||{}).value || '').trim().toLowerCase();
+  const stats = new Map(allRoots.map(r=>[r.id, loadStat(r)]));
+  // A search also finds a building, a car park or a charger inside the site: the page shows the site that holds it.
+  const hay = r => {
+    const inside = locations.filter(l=>{ const rt = rootOf(l.id); return rt && rt.id === r.id; }).map(l=>(l.name||'') + ' ' + (l.city||''));
+    return [r.name, r.city, ...inside, ...stats.get(r.id).under.map(c=>c.name)].join(' ').toLowerCase();
+  };
+  let roots = allRoots.filter(r=>{
+    const st = stats.get(r.id);
+    if(clf !== 'all' && r.clientId !== clf) return false;
+    if(cxf !== 'all' && r.id !== cxf) return false;
+    if(stf === 'near' && !(st.hasCap && st.pct >= 70)) return false;
+    if(stf === 'enforce_on' && !r.loadManagementEnabled) return false;
+    if(stf === 'enforce_off' && r.loadManagementEnabled) return false;
+    if(stf === 'sharing_on' && !r.loadSharingEnabled) return false;
+    if(stf === 'nocap' && st.hasCap) return false;
+    if(q && !hay(r).includes(q)) return false;
+    return true;
+  });
+  const byName = (a,b)=>String(a.name||'').localeCompare(String(b.name||''));
+  roots.sort(srt === 'name' ? byName
+    : srt === 'cap' ? (a,b)=>(Number(b.capacityKVA)||0)-(Number(a.capacityKVA)||0) || byName(a,b)
+    : (a,b)=>(stats.get(b.id).hasCap ? stats.get(b.id).pct : -1)-(stats.get(a.id).hasCap ? stats.get(a.id).pct : -1) || byName(a,b));
+  const nearCount = allRoots.filter(r=>{ const st = stats.get(r.id); return st.hasCap && st.pct >= 70; }).length;
+  const sum = document.getElementById('load-summary');
+  if(sum) sum.textContent = allRoots.length ? `${roots.length} of ${allRoots.length} site${allRoots.length > 1 ? 's' : ''} shown` + (nearCount ? ` · ${nearCount} above 70% used` : '') : '';
+  if(!roots.length){
+    document.getElementById('load-list').innerHTML = allRoots.length ? '<div class="card card-pad" style="color:var(--text-muted);font-size:13px;">No site matches these filters.</div>' : '';
+    return;
+  }
   document.getElementById('load-list').innerHTML = roots.map(r=>{
-    const under = chargers.filter(c=>{ const root=rootOf(c.locationId); return root && root.id===r.id; });
-    const used = under.filter(c=>c.status==='Charging').reduce((s,c)=>s+(c.currentKW||0),0);
-    const cap = r.capacityKVA||1;
-    const pct = Math.min(100, Math.round(used/cap*100));
+    const { under, used, cap, pct } = stats.get(r.id);
     const fillClass = pct>90?'over':pct>70?'high':'';
     const prio = under.filter(c=>c.loadPriority);
     const held = prio.filter(c=>c.status==='Available').reduce((s,c)=>s+(Number(c.powerKW)||0),0);
@@ -13752,7 +13813,7 @@ function renderLoad(){
     }
     return `<div class="card card-pad" style="margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <div><div style="font-weight:600;">${r.name}</div><div class="path">${r.city||''} · ${under.length} chargers</div></div>
+        <div><div style="font-weight:600;">${r.name}</div><div class="path">${r.city||''} · ${under.length} chargers${isPndAdmin() && r.clientId && (clients.find(c=>c.id===r.clientId)||{}).name ? ' · ' + escHtml(clients.find(c=>c.id===r.clientId).name) : ''}</div></div>
         <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
           <input type="checkbox" class="tg" ${r.loadManagementEnabled ? 'checked' : ''} onchange="toggleLoadManagement('${r.id}', this.checked)">
           Enforce capacity (first-come, first-served)
