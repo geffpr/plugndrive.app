@@ -869,6 +869,10 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
   #page-addclient .ac-title{display:block;font-weight:700;font-size:14px;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--border);}
   #page-addclient .ac-card > .btn, #page-addclient .ac-card > #new-client-error{grid-column:1 / -1;}
   #page-addclient #addclient-submit-btn{width:auto;justify-self:start;margin-top:8px;}
+  #page-addsite .as-card{max-width:none !important;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:44px;align-items:start;}
+  #page-addsite .as-title{display:block;font-weight:700;font-size:14px;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--border);}
+  #page-addsite .as-card > .btn, #page-addsite .as-card > #new-site-error{grid-column:1 / -1;}
+  #page-addsite #new-site-submit{width:auto;justify-self:start;margin-top:8px;}
   .cols-auto{column-width:440px;column-gap:20px;}
   .cols-auto > .card,.cols-auto > div[class*="card"]{max-width:none !important;break-inside:avoid;}
   .cols-auto > .section-title{break-after:avoid-column;}
@@ -899,7 +903,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
 .copy-mini:hover{color:var(--text);border-color:var(--text-muted);}
 .copy-mini svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;}
 .copy-mini.done{color:#1fa463;border-color:#1fa463;}
-.ac-title{display:none;}
+.ac-title,.as-title{display:none;}
 .tg{-webkit-appearance:none;appearance:none;position:relative;display:inline-block;width:36px !important;height:21px !important;flex:none !important;margin:0 !important;padding:0 !important;border:0 !important;border-radius:12px !important;background:#cbd5e1;cursor:pointer;vertical-align:middle;transition:background .15s;box-shadow:none !important;}
 .tg:after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.25);}
 .tg:checked{background:#3a8fd4;}
@@ -1561,7 +1565,8 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
       <!-- ADD SITE -->
       <div class="page" id="page-addsite">
         <div class="section-title">New site details</div>
-        <div class="card card-pad" style="max-width:520px;">
+        <div class="card card-pad as-card" style="max-width:520px;">
+          <div class="as-group"><div class="as-title">Site</div>
           <div class="form-row">
             <label>Site name</label>
             <input type="text" id="new-site-name" placeholder="e.g. Tafelsee Residence" oninput="nsSuggestCode()">
@@ -1589,6 +1594,8 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
             <label>Parent site (optional)</label>
             <select id="new-site-parent" onchange="nsToggleCode()"><option value="">None — top-level site</option></select>
           </div>
+          </div>
+          <div class="as-group"><div class="as-title">Location</div>
           <div class="form-row">
             <label>Address (optional — start typing for suggestions)</label>
             <input type="text" id="new-site-address" placeholder="e.g. 12 Main Rd, Cape Town, 8001">
@@ -1605,6 +1612,8 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
             </div>
             <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">Filled automatically when you pick an address suggestion. Otherwise: in Google Maps, right-click the exact spot and click the numbers to copy them (you can paste both into the Latitude box).</div>
           </div>
+          </div>
+          <div class="as-group"><div class="as-title">Drivers, power and billing</div>
           <div class="form-row">
             <label>Description for drivers (optional, shown only to signed-in drivers)</label>
             <textarea id="new-site-desc" maxlength="500" rows="3" placeholder="e.g. Blue gate, park on the left. Please do not block the driveway."></textarea>
@@ -1644,7 +1653,8 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
               <option value="EUR">EUR — Euro</option>
             </select>
           </div>
-          <button class="btn btn-primary btn-block" onclick="submitNewSite()">Create site</button>
+          </div>
+          <button class="btn btn-primary btn-block" id="new-site-submit" onclick="submitNewSite()">Create site</button>
           <div id="new-site-error" style="color:var(--red, #c0392b);font-size:12px;margin-top:8px;"></div>
         </div>
       </div>
