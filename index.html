@@ -37,6 +37,7 @@ input,select{font-family:'Inter',sans-serif;font-size:13px;}
 .sidebar{background:var(--navy);color:#fff;padding:20px 14px;display:flex;flex-direction:column;gap:4px;}
 .brand{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:6px 8px 22px;}
 .brand-logo{display:block;width:112px;height:auto;}
+@media(min-width:901px){.brand{padding:4px 8px 16px;}.brand-logo{width:84px;}}
 /* Loading screen shown while the console fetches the signed-in account's data (see enterApp) */
 #app-loading{display:none;position:fixed;inset:0;z-index:10000;background:var(--surface,#f7f9fb);align-items:center;justify-content:center;flex-direction:column;gap:22px;}
 #app-loading img{width:min(260px,62vw);height:auto;display:block;}
