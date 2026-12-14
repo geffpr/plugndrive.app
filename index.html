@@ -5366,7 +5366,7 @@ async function renderBilling(){
     const when = c.paidUntil ? bEsc(fmtLongDate(c.paidUntil)) : '';
     let sub = '';
     if(c.subscriptionStatus === 'cancelling') sub = `<div style="margin-top:6px;color:var(--red);">Subscription cancelled. Your plan stays active until ${when || 'the end of the paid period'}, then the account is switched off.</div>`;
-    else if(c.subscriptionStatus === 'past_due') sub = `<div style="margin-top:6px;color:var(--red);">Your last payment did not go through. Please contact us to update your card.</div>`;
+    else if(c.subscriptionStatus === 'past_due') sub = `<div style="margin-top:6px;color:var(--red);">Your last payment did not go through. Please update your card under Payment method below, or contact us.</div>`;
     else if(c.subscriptionStatus === 'active' && when) sub = `<div style="margin-top:6px;color:var(--text-secondary);">Next payment on ${when}.</div>`;
     else if(c.subscriptionStatus === 'comped') sub = `<div style="margin-top:6px;color:var(--text-secondary);">This plan is offered by Plug n Drive${when ? ' until ' + when : ''}.${when ? ' After that date the account is switched off unless you choose a plan.' : ''}</div>`;
     head = c.plan === 'neighbour'
@@ -5412,12 +5412,106 @@ async function renderBilling(){
       ${canCancel ? '<button class="btn" onclick="cancelPlan()">Cancel my subscription</button>' : ''}
       <button class="btn btn-danger" onclick="closeMyAccount()">Close my account</button>
       <div id="bill-msg" style="font-size:12.5px;color:var(--text-secondary);flex-basis:100%;"></div></div>`;
-  root.innerHTML = `<div id="bill-flash"></div><div class="card card-pad">${head}</div>${usage}
+  const showExtras = !c.closedAt && st !== 'trial' && c.plan !== 'neighbour';
+  root.innerHTML = `<div id="bill-flash"></div><div class="card card-pad">${head}</div>${showExtras ? '<div id="bill-card"></div>' : ''}${usage}
     ${c.closedAt ? '' : '<div class="section-title">Plans</div>' + toggle + '<div class="plan-grid">' + grid + '</div>' + campaignsBanner(c)}
     ${c.closedAt ? '' : '<div id="bill-plan-msg" style="font-size:13px;margin-top:10px;"></div>'}
+    ${showExtras ? '<div id="bill-history"></div>' : ''}
     ${manage}
     <div style="font-size:12px;color:var(--text-secondary);margin-top:12px;">All prices in South African rand, plus a 5% fee on charging payments (15% on Neighbour Host, which has no monthly fee). Yearly plans are paid once a year and cost 10% less than 12 months. Secure card payment by Paystack. Cancel any time: your plan stays active until the end of the paid period.</div>`;
   billingAfterPayment();
+  if(showExtras) billingLoadExtras(c);
+}
+// Payment method and payment history. Read-only: the details come from Paystack through the billing-info function.
+// If anything goes wrong here the rest of the Billing page is unaffected.
+const billingExtra = { payments: [], card: null, name: '' };
+function billingMoney(v){ const n = Number(v) || 0; return 'R ' + n.toLocaleString('en-ZA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+function billingBrand(b){ const s = String(b || 'card'); return s.charAt(0).toUpperCase() + s.slice(1); }
+async function billingLoadExtras(c){
+  let r = null;
+  try {
+    const { data, error } = await sb.functions.invoke('billing-info', { body: { action: 'overview' } });
+    r = error ? null : data;
+  } catch(e){ r = null; }
+  const cardBox = document.getElementById('bill-card'), histBox = document.getElementById('bill-history');
+  if(!cardBox && !histBox) return;
+  if(!r || r.ok !== true){
+    if(histBox) histBox.innerHTML = '<div style="font-size:12.5px;color:var(--text-secondary);margin-top:12px;">Your payment details could not be loaded. Reload the page to try again.</div>';
+    return;
+  }
+  billingExtra.payments = r.payments || []; billingExtra.card = r.card || null; billingExtra.name = c.name || '';
+  let plans = [];
+  try { plans = await ensurePlanLimits(); } catch(e){ plans = []; }
+  if(cardBox && r.hasSubscription){
+    const k = r.card;
+    let line = 'Card details are not available right now.', warn = '';
+    if(k){
+      line = `<b>${bEsc(billingBrand(k.brand))}</b> ending in <b>${bEsc(k.last4)}</b>`;
+      if(k.expMonth && k.expYear){
+        const y = Number(k.expYear), m = Number(k.expMonth);
+        const gone = y && m && (new Date(y, m, 1) <= new Date());
+        line += ` <span style="color:var(--text-secondary);">Expires ${bEsc(String(k.expMonth).padStart(2, '0'))}/${bEsc(k.expYear)}</span>`;
+        if(gone) warn = '<div style="color:var(--red);font-size:12.5px;margin-top:4px;">This card has expired. Update it so your next payment goes through.</div>';
+      }
+    }
+    cardBox.innerHTML = `<div class="section-title">Payment method</div><div class="card card-pad" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <div style="font-size:14px;">${line}${warn}</div>
+      <button class="btn" id="bill-card-btn" onclick="billingUpdateCard(this)">Update card</button></div>
+      <div id="bill-card-msg" style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;"></div>`;
+  }
+  if(histBox){
+    const list = billingExtra.payments;
+    const rows = list.map((p, i) => {
+      const pl = plans.find(x => x.plan === p.planKey);
+      const name = (pl && pl.label) || p.planName || 'Plan';
+      const per = p.interval === 'annual' ? ' (yearly)' : p.interval === 'monthly' ? ' (monthly)' : '';
+      return `<tr><td style="padding:8px 10px 8px 0;white-space:nowrap;">${bEsc(p.paidAt ? fmtLongDate(p.paidAt) : '')}</td><td style="padding:8px 10px;">${bEsc(name + per)}</td>
+        <td style="padding:8px 10px;text-align:right;white-space:nowrap;font-weight:600;">${bEsc(billingMoney(p.amount))}</td>
+        <td style="padding:8px 0 8px 10px;text-align:right;"><button class="btn" onclick="billingReceipt(${i})">Receipt</button></td></tr>`;
+    }).join('');
+    histBox.innerHTML = `<div class="section-title">Payment history</div><div class="card card-pad">` + (list.length
+      ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13.5px;"><thead><tr style="text-align:left;color:var(--text-secondary);font-size:12px;"><th style="padding:0 10px 6px 0;font-weight:600;">Date</th><th style="padding:0 10px 6px;font-weight:600;">Plan</th><th style="padding:0 10px 6px;font-weight:600;text-align:right;">Amount</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : '<div style="font-size:13.5px;color:var(--text-secondary);">No payments yet. Your subscription payments will appear here.</div>')
+      + (r.partial ? '<div style="font-size:12px;color:var(--text-secondary);margin-top:8px;">Some details could not be loaded. Reload the page to try again.</div>' : '')
+      + '</div>';
+  }
+}
+async function billingUpdateCard(btn){
+  const msg = document.getElementById('bill-card-msg');
+  if(btn) btn.disabled = true;
+  if(msg) msg.textContent = 'Opening the secure card page…';
+  const w = window.open('', '_blank');
+  let url = null;
+  try {
+    const { data, error } = await sb.functions.invoke('billing-info', { body: { action: 'manage_link' } });
+    if(!error && data && data.ok && data.url) url = data.url;
+  } catch(e){ url = null; }
+  if(btn) btn.disabled = false;
+  if(!url){
+    if(w) w.close();
+    if(msg) msg.innerHTML = '<span style="color:var(--red);">We could not open the card page. Please try again, or contact hello@plugndrive.co.za.</span>';
+    return;
+  }
+  if(w){ w.opener = null; w.location = url; if(msg) msg.textContent = 'The card page opened in a new tab. When you are done, come back here and reload this page.'; }
+  else { window.location.href = url; }
+}
+function billingReceipt(i){
+  const p = billingExtra.payments[i]; if(!p) return;
+  const k = billingExtra.card;
+  const per = p.interval === 'annual' ? 'Yearly' : p.interval === 'monthly' ? 'Monthly' : '';
+  const row = (a, b) => b ? `<tr><td style="padding:8px 16px 8px 0;color:#6b7a9a;">${bEsc(a)}</td><td style="padding:8px 0;font-weight:600;">${bEsc(b)}</td></tr>` : '';
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${bEsc(p.reference)}</title></head>
+<body style="margin:0;padding:32px 16px;background:#f5f8fc;font-family:Arial,Helvetica,sans-serif;color:#1a3260;">
+<div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #dde5f0;border-top:4px solid #3a8fd4;border-radius:12px;padding:28px;">
+<div style="font-size:13px;color:#6b7a9a;">Plug n Drive</div>
+<div style="font-size:22px;font-weight:800;margin:4px 0 16px;">Payment receipt</div>
+<table style="border-collapse:collapse;font-size:14px;">${row('Account', billingExtra.name)}${row('Date paid', p.paidAt ? fmtLongDate(p.paidAt) : '')}${row('Plan', [p.planName || p.planKey || 'Plan', per].filter(Boolean).join(', '))}${row('Amount paid', billingMoney(p.amount))}${row('Paid by', k ? billingBrand(k.brand) + ' ending in ' + k.last4 : 'Card')}${row('Reference', p.reference)}</table>
+<div style="margin-top:18px;font-size:12px;color:#6b7a9a;">All amounts in South African rand. Questions? Write to hello@plugndrive.co.za.</div>
+<div style="margin-top:18px;"><button onclick="window.print()" style="background:#1a3260;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;">Print or save as PDF</button></div>
+</div></body></html>`;
+  const blob = new Blob([html], { type: 'text/html' });
+  const w = window.open(URL.createObjectURL(blob), '_blank');
+  if(!w) toast('Your browser blocked the receipt. Allow pop-ups for this site and try again.', 'error');
 }
 // Demo view of Billing for contract / offline accounts: real plans and prices, read-only, nothing can be bought.
 async function renderBillingDemo(root, c){
