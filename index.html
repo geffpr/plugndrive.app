@@ -3242,14 +3242,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
           <select id="ses-complex-filter" onchange="renderSessions()"></select>
           <select id="ses-client-filter" onchange="renderSessions()" style="display:none;"></select>
           <select id="ses-charger-filter" onchange="renderSessions()"></select>
-          <select id="ses-period-filter" onchange="renderSessions()">
-            <option value="all">All time</option>
-            <option value="today">Today</option>
-            <option value="week">This week</option>
-            <option value="month">This month</option>
-            <option value="lastmonth">Last month</option>
-            <option value="custom">Choose dates</option>
-          </select>
+          <select id="ses-period-filter" onchange="renderSessions()"></select>
           <span id="ses-dates" style="display:none;align-items:center;gap:6px;">
             <input type="date" id="ses-from" onchange="renderSessions()"> <span>to</span> <input type="date" id="ses-to" onchange="renderSessions()">
           </span>
@@ -13285,6 +13278,10 @@ function renderSessions(){
   fillFilterSelect('ses-pay-filter', 'All payment methods', [...new Set(ended.map(s=>payLabel(s)).filter(Boolean))].sort().map(v=>[v,v]));
   fillFilterSelect('ses-paystatus-filter', 'Any payment status', [...new Set(ended.map(s=>s.paymentStatus).filter(Boolean))].sort().map(v=>[v, v.charAt(0).toUpperCase()+v.slice(1)]));
   const chf = filterVal('ses-charger-filter'), typeF = filterVal('ses-type-filter'), payF = filterVal('ses-pay-filter'), psF = filterVal('ses-paystatus-filter');
+  const perSel = document.getElementById('ses-period-filter');
+  if(perSel && !perSel.options.length){
+    perSel.innerHTML = '<option value="all">All time</option>' + RPT_PERIODS.map(p=>`<option value="${p[0]}">${p[0]==='custom'?'Choose dates':p[1]}</option>`).join('');
+  }
   const period = document.getElementById('ses-period-filter').value || 'all';
   const q = (document.getElementById('ses-search').value || '').trim().toLowerCase();
   const datesBox = document.getElementById('ses-dates'); if(datesBox) datesBox.style.display = period === 'custom' ? 'inline-flex' : 'none';
@@ -13295,19 +13292,10 @@ function renderSessions(){
   if(typeF!=='all') rows = rows.filter(s=>sessionKind(s)===typeF);
   if(payF!=='all') rows = rows.filter(s=>payLabel(s)===payF);
   if(psF!=='all') rows = rows.filter(s=>s.paymentStatus===psF);
-  if(period==='week'){
-    const cutoff = new Date(Date.now() - 7*24*60*60*1000);
-    rows = rows.filter(s=>new Date(s.startedAt) >= cutoff);
-  } else if(period==='month'){
-    const monthStart = new Date(); monthStart.setUTCDate(1); monthStart.setUTCHours(0,0,0,0);
-    rows = rows.filter(s=>new Date(s.startedAt) >= monthStart);
-  } else if(period==='lastmonth'){
-    const thisStart = new Date(); thisStart.setUTCDate(1); thisStart.setUTCHours(0,0,0,0);
-    const prevStart = new Date(thisStart); prevStart.setUTCMonth(prevStart.getUTCMonth() - 1);
-    rows = rows.filter(s=>{ const d = new Date(s.startedAt); return d >= prevStart && d < thisStart; });
-  } else if(period==='today'){
-    const today = sastDay(Date.now());
-    rows = rows.filter(s=>sastDay(s.startedAt) === today);
+  if(period==='today' || (period!=='all' && period!=='custom')){
+    const cl = isPndAdmin() ? (clf!=='all' ? clients.find(c=>c.id===clf) : null) : clients[0];
+    const r = rptPeriodRange(period, sastToday(), (cl && cl.fiscalStartMonth) || 3);
+    if(r) rows = rows.filter(s=>{ const d = sastDay(s.startedAt); return d >= r.from && d <= r.to; });
   } else if(period==='custom'){
     const from = document.getElementById('ses-from').value, to = document.getElementById('ses-to').value;
     rows = rows.filter(s=>{ const d = sastDay(s.startedAt); return (!from || d >= from) && (!to || d <= to); });
