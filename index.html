@@ -904,6 +904,25 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
 .copy-mini svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;}
 .copy-mini.done{color:#1fa463;border-color:#1fa463;}
 .ac-title,.as-title{display:none;}
+.drill-hint{font-size:12px;color:var(--text-muted);margin:0 0 10px;}
+.drill-row{cursor:pointer;}
+.drill-row:hover td{background:rgba(58,143,212,.07);}
+.drill-bg{display:none;position:fixed;inset:0;background:rgba(13,27,61,.45);z-index:60;align-items:center;justify-content:center;padding:16px;}
+.drill-bg.open{display:flex;}
+.drill{background:#fff;color:var(--text);border-radius:14px;width:min(1180px,100%);height:min(88vh,100%);display:flex;flex-direction:column;box-shadow:0 24px 60px -18px rgba(17,31,69,.45);overflow:hidden;}
+.drill-head{display:flex;align-items:flex-start;gap:12px;padding:16px 20px 8px;}
+.drill-head h3{margin:0;font-size:17px;}
+.drill-sub{font-size:12px;color:var(--text-muted);margin-top:2px;}
+.drill-x{margin-left:auto;border:0;background:transparent;font-size:24px;line-height:1;cursor:pointer;color:var(--text-muted);padding:0 4px;}
+.drill-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 20px 10px;}
+.drill-controls input,.drill-controls select{font-size:13px;}
+.drill-sum{padding:0 20px 8px;font-size:13px;}
+.drill-body{flex:1;overflow:auto;border-top:1px solid var(--border);}
+.drill-body table{width:100%;border-collapse:collapse;font-size:13px;}
+.drill-body thead th{position:sticky;top:0;background:#fff;z-index:1;cursor:pointer;white-space:nowrap;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);}
+.drill-body td{padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;}
+.drill-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 20px;border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);}
+@media(max-width:900px){.drill-bg{padding:0;}.drill{width:100%;height:100%;border-radius:0;}.drill-controls input,.drill-controls select{font-size:16px;}}
 .tg{-webkit-appearance:none;appearance:none;position:relative;display:inline-block;width:36px !important;height:21px !important;flex:none !important;margin:0 !important;padding:0 !important;border:0 !important;border-radius:12px !important;background:#cbd5e1;cursor:pointer;vertical-align:middle;transition:background .15s;box-shadow:none !important;}
 .tg:after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.25);}
 .tg:checked{background:#3a8fd4;}
@@ -1417,13 +1436,15 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
             </div>
             <div class="rpt-block" data-block="paymethod_chart">
               <div class="card card-pad" style="margin-bottom:20px;">
-                <div class="section-title" style="margin:0 0 10px;">RFID vs QR code</div>
+                <div class="section-title" style="margin:0 0 2px;">RFID vs QR code</div>
+                <div class="drill-hint">Click a part to see its sessions.</div>
                 <div style="position:relative;height:260px;"><canvas id="rpt-paymethod-chart"></canvas></div>
               </div>
             </div>
             <div class="rpt-block" data-block="weekday_chart">
               <div class="card card-pad" style="margin-bottom:20px;">
-                <div class="section-title" style="margin:0 0 10px;">Busiest days of the week</div>
+                <div class="section-title" style="margin:0 0 2px;">Busiest days of the week</div>
+                <div class="drill-hint">Click a day to see its sessions.</div>
                 <div style="position:relative;height:260px;"><canvas id="rpt-weekday-chart"></canvas></div>
               </div>
             </div>
@@ -1435,6 +1456,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
             </div>
             <div class="rpt-block" data-block="bysite_table">
               <div class="section-title">By site</div>
+              <div class="drill-hint" style="margin:-6px 0 8px;">Click a site to see its sessions.</div>
               <div class="card">
                 <table>
                   <thead><tr><th>Site</th><th>Sessions</th><th>kWh sold</th><th>Net revenue</th><th>Avg kWh/session</th><th>Avg amount/session</th><th>RFID</th><th>QR code</th><th>Avg duration</th></tr></thead>
@@ -3601,6 +3623,28 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
   </div>
 </div>
 
+<div class="drill-bg" id="drill-bg" onclick="if(event.target===this)closeDrill()">
+  <div class="drill" role="dialog" aria-modal="true" aria-labelledby="drill-title">
+    <div class="drill-head"><div><h3 id="drill-title"></h3><div class="drill-sub" id="drill-sub"></div></div><button class="drill-x" type="button" onclick="closeDrill()" aria-label="Close">&times;</button></div>
+    <div class="drill-controls">
+      <input type="date" id="drill-from" onchange="drillReload()" aria-label="From">
+      <input type="date" id="drill-to" onchange="drillReload()" aria-label="To">
+      <select id="drill-site" onchange="drillReload()" aria-label="Site"></select>
+      <select id="drill-method" onchange="drillReload()" aria-label="Payment method">
+        <option value="">All payment methods</option><option value="RFID card">RFID card</option><option value="QR code">QR code</option><option value="Operator charge">Operator charge</option>
+      </select>
+      <select id="drill-dow" onchange="drillReload()" aria-label="Day of the week">
+        <option value="">Every day</option><option value="1">Mondays</option><option value="2">Tuesdays</option><option value="3">Wednesdays</option><option value="4">Thursdays</option><option value="5">Fridays</option><option value="6">Saturdays</option><option value="0">Sundays</option>
+      </select>
+      <input class="search" type="text" id="drill-q" placeholder="Search these sessions..." oninput="drillRender()">
+    </div>
+    <div class="drill-sum" id="drill-sum"></div>
+    <div class="drill-body"><table><thead id="drill-head"></thead><tbody id="drill-body"></tbody></table></div>
+    <div class="drill-foot"><span id="drill-count"></span><button class="btn btn-sm" type="button" id="drill-more" onclick="drillMore()" style="display:none;">Load more</button>
+      <span style="margin-left:auto;">Times are South African time. The reports count days in UTC.</span>
+      <button class="btn btn-sm" type="button" onclick="drillExportCsv()">Export CSV</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="modal-bg">
   <div class="modal">
     <h3 id="modal-title">Confirm</h3>
@@ -9275,7 +9319,9 @@ function renderRptCharts(){
   rptCharts['rpt-paymethod-chart'] = new Chart(document.getElementById('rpt-paymethod-chart'), {
     type: 'pie',
     data: { labels: ['RFID card','QR code'], datasets: [{ data: [s.rfid_session_count||0, s.qr_session_count||0], backgroundColor:['#1a3260','#3a8fd4'] }] },
-    options: { maintainAspectRatio:false }
+    options: { maintainAspectRatio:false,
+      onClick: (e, els) => { if(els.length) drillOpen({ title:'Sessions paid by ' + ['RFID card','QR code'][els[0].index], method:['RFID card','QR code'][els[0].index] }); },
+      onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; } }
   });
 
   const wd = rptData.weekday.filter(r => r.currency === rptCurrency);
@@ -9288,7 +9334,9 @@ function renderRptCharts(){
   rptCharts['rpt-weekday-chart'] = new Chart(document.getElementById('rpt-weekday-chart'), {
     type: 'bar',
     data: { labels: wdLabels, datasets: [{ label: 'Sessions', data: wdCounts, backgroundColor:'#3a8fd4' }] },
-    options: { maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
+    options: { maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}},
+      onClick: (e, els) => { if(els.length){ const d = els[0].index; drillOpen({ title:'Sessions on ' + ['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'][d], dow:d }); } },
+      onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; } }
   });
 
   const ce = rptData.cashenergy.filter(r => r.currency === rptCurrency);
@@ -9424,6 +9472,96 @@ function fleetExportCsv(kind){
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 
+// ---------- Detail panel behind the report charts ----------
+// Opens a table with the sessions behind a figure. It reads the same data as the charts, so the rows add up to the number that was clicked.
+let drillState = null;
+const DRILL_PAGE = 1000, DRILL_MAX_EXPORT = 20000;
+function drillOpen(o){
+  const isAdmin = isPndAdmin();
+  drillState = { clientId: isAdmin ? (document.getElementById('rpt-client-select').value || null) : null, currency: rptCurrency,
+    rows: [], total: null, seq: 0, sort: { k:'started_at', dir:-1 } };
+  document.getElementById('drill-title').textContent = o.title || 'Sessions';
+  document.getElementById('drill-from').value = document.getElementById('rpt-from').value || '';
+  document.getElementById('drill-to').value = document.getElementById('rpt-to').value || '';
+  const sites = (rptData && rptData.bysite || []).filter(r => r.currency === rptCurrency);
+  document.getElementById('drill-site').innerHTML = '<option value="">All sites</option>' + sites.map(r => `<option value="${escHtml(r.site_id)}">${escHtml(r.site_name)}</option>`).join('');
+  document.getElementById('drill-site').value = o.site || '';
+  document.getElementById('drill-method').value = o.method || '';
+  document.getElementById('drill-dow').value = o.dow == null ? '' : String(o.dow);
+  document.getElementById('drill-q').value = '';
+  document.getElementById('drill-bg').classList.add('open');
+  drillReload();
+}
+function closeDrill(){ document.getElementById('drill-bg').classList.remove('open'); drillState = null; }
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && drillState) closeDrill(); });
+function drillArgs(offset, limit){
+  const v = id => document.getElementById(id).value || null;
+  const dow = document.getElementById('drill-dow').value;
+  return { p_client_id: drillState.clientId, p_from: v('drill-from'), p_to: v('drill-to'), p_currency: drillState.currency,
+    p_method: v('drill-method'), p_dow: dow === '' ? null : Number(dow), p_site: v('drill-site'), p_offset: offset, p_limit: limit };
+}
+async function drillReload(){
+  if(!drillState) return;
+  drillState.rows = []; drillState.total = null;
+  document.getElementById('drill-sub').textContent = [document.getElementById('drill-from').value || 'the beginning', document.getElementById('drill-to').value || 'today'].join(' to ') + ' · ' + drillState.currency;
+  await drillFetch(0);
+}
+async function drillMore(){ if(drillState) await drillFetch(drillState.rows.length); }
+async function drillFetch(offset){
+  const st = drillState, seq = ++st.seq;
+  document.getElementById('drill-count').textContent = 'Loading…';
+  const { data, error } = await sb.rpc('report_sessions_detail', drillArgs(offset, DRILL_PAGE));
+  if(drillState !== st || seq !== st.seq) return;     // closed, or a newer choice replaced this one
+  if(error){ document.getElementById('drill-count').textContent = 'Could not load the sessions: ' + error.message; return; }
+  const rows = data || [];
+  if(offset === 0) st.rows = rows; else st.rows = st.rows.concat(rows);
+  st.total = rows.length ? { n: Number(rows[0].total_count), kwh: Number(rows[0].total_kwh), net: Number(rows[0].total_net) } : (offset === 0 ? { n: 0, kwh: 0, net: 0 } : st.total);
+  drillRender();
+}
+function drillWho(r){
+  if(r.driver_name) return r.driver_name;
+  if(r.card_uid && /^WEB-/.test(r.card_uid)) return 'Web customer';
+  return r.card_number || r.card_uid ? 'Card ' + (r.card_number || r.card_uid) : '-';
+}
+function drillWhen(ts){ return ts ? new Date(ts).toLocaleString('en-CA', { timeZone:'Africa/Johannesburg', hour12:false, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' }).replace(',', '') : '-'; }
+const DRILL_COLS = [['started_at','Date and time'],['site_name','Site'],['charger_name','Charger'],['payment_method','Payment method'],['who','Driver or card'],['kwh','kWh'],['duration_seconds','Duration'],['gross_amount','Billed'],['net_amount','Net revenue']];
+function drillRender(){
+  const st = drillState; if(!st || !st.total) return;
+  const q = (document.getElementById('drill-q').value || '').trim().toLowerCase();
+  let rows = st.rows.map(r => Object.assign({ who: drillWho(r) }, r));
+  if(q) rows = rows.filter(r => [r.site_name, r.charger_name, r.payment_method, r.who, drillWhen(r.started_at)].join(' ').toLowerCase().includes(q));
+  const { k, dir } = st.sort;
+  rows.sort((a, b) => { const x = a[k], y = b[k]; const c = (typeof x === 'number' || typeof y === 'number' || /^(kwh|duration_seconds|gross_amount|net_amount)$/.test(k)) ? (Number(x || 0) - Number(y || 0)) : String(x == null ? '' : x).localeCompare(String(y == null ? '' : y)); return c * dir || 0; });
+  document.getElementById('drill-head').innerHTML = '<tr>' + DRILL_COLS.map(([key, label]) => `<th onclick="drillSort('${key}')">${label}${k === key ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>';
+  document.getElementById('drill-body').innerHTML = rows.length ? rows.map(r => `<tr><td>${drillWhen(r.started_at)}</td><td>${escHtml(r.site_name)}</td><td>${escHtml(r.charger_name)}</td><td>${escHtml(r.payment_method || '-')}</td><td>${escHtml(r.who)}</td><td>${Number(r.kwh || 0).toFixed(2)}</td><td>${fmtRptDuration(r.duration_seconds)}</td><td>${r.gross_amount == null ? '-' : fmtMoney(r.gross_amount, r.currency)}</td><td>${r.net_amount == null ? '-' : fmtMoney(r.net_amount, r.currency)}</td></tr>`).join('') : `<tr><td colspan="9" class="empty">${st.total.n ? 'No loaded session matches your search.' : 'No session for these choices.'}</td></tr>`;
+  document.getElementById('drill-sum').innerHTML = `<b>${st.total.n.toLocaleString('en-ZA')}</b> session${st.total.n === 1 ? '' : 's'} · <b>${st.total.kwh.toFixed(1)}</b> kWh · <b>${fmtMoney(st.total.net, st.currency || drillState.currency)}</b> net revenue`;
+  document.getElementById('drill-count').textContent = `Showing ${rows.length.toLocaleString('en-ZA')}${q ? ' matching' : ''} of ${st.total.n.toLocaleString('en-ZA')}` + (st.rows.length < st.total.n ? ` (the ${st.rows.length.toLocaleString('en-ZA')} most recent are loaded)` : '');
+  document.getElementById('drill-more').style.display = st.rows.length < st.total.n ? '' : 'none';
+}
+function drillSort(key){ const st = drillState; if(!st) return; st.sort = { k:key, dir: st.sort.k === key ? -st.sort.dir : (key === 'started_at' ? -1 : 1) }; drillRender(); }
+async function drillExportCsv(){
+  const st = drillState; if(!st || !st.total) return;
+  const btn = document.getElementById('drill-count'); const prev = btn.textContent; btn.textContent = 'Preparing the export…';
+  let all = [];
+  try {
+    for(;;){
+      const { data, error } = await sb.rpc('report_sessions_detail', drillArgs(all.length, DRILL_PAGE));
+      if(error) throw error;
+      all = all.concat(data || []);
+      if(!data || data.length < DRILL_PAGE || all.length >= DRILL_MAX_EXPORT) break;
+    }
+  } catch(e){ btn.textContent = 'Could not export: ' + e.message; return; }
+  if(drillState !== st) return;
+  const head = ['Date and time (South Africa)','Site','Charger','Payment method','Driver or card','kWh','Duration (min)','Billed','Net revenue','Currency'];
+  const body = all.map(r => [drillWhen(r.started_at), r.site_name, r.charger_name, r.payment_method, drillWho(r), Number(r.kwh || 0).toFixed(2), r.duration_seconds != null ? Math.round(r.duration_seconds / 60) : '', r.gross_amount == null ? '' : Number(r.gross_amount).toFixed(2), r.net_amount == null ? '' : Number(r.net_amount).toFixed(2), r.currency]);
+  const csv = '\ufeff' + [head, ...body].map(l => l.map(fleetCsvCell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = 'sessions-' + (document.getElementById('drill-from').value || 'all') + '_' + (document.getElementById('drill-to').value || 'now') + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  btn.textContent = all.length >= DRILL_MAX_EXPORT && all.length < st.total.n ? `Exported the ${all.length.toLocaleString('en-ZA')} most recent sessions.` : prev;
+}
+
 // ---------- Payout reports ----------
 let rptPayoutRows = [], rptPayoutSeq = 0;
 function payoutDay(v){ return v ? String(v).slice(0, 10) : '-'; }
@@ -9497,7 +9635,7 @@ function fmtRptDuration(seconds){
 }
 function renderRptSitesTable(){
   const rows = rptData.bysite.filter(r => r.currency === rptCurrency);
-  document.getElementById('rpt-sites-body').innerHTML = rows.map(r => `<tr>
+  document.getElementById('rpt-sites-body').innerHTML = rows.map(r => `<tr class="drill-row" tabindex="0" onclick="drillOpen({title:'Sessions at ' + this.cells[0].textContent, site:'${r.site_id}'})" onkeydown="if(event.key==='Enter')this.click()">
     <td>${r.site_name}</td>
     <td>${r.session_count}</td>
     <td>${Number(r.total_kwh).toFixed(1)}</td>
