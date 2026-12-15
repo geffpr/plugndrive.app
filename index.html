@@ -1442,6 +1442,27 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
                 </table>
               </div>
             </div>
+            <div class="rpt-block" data-block="payout_owed" style="display:none;">
+              <div class="section-title">Payouts: still owed to clients</div>
+              <div style="color:var(--text-muted);font-size:12px;margin:-4px 0 8px;">Sales not yet paid out, minus platform fees. Not limited by the dates above.</div>
+              <div class="card" style="overflow-x:auto;margin-bottom:20px;">
+                <table>
+                  <thead><tr><th>Client</th><th>Currency</th><th>Balance owed</th><th>Oldest unpaid sale</th><th>Last payout</th><th>How it is paid</th></tr></thead>
+                  <tbody id="rpt-po-owed-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="rpt-block" data-block="payout_history" style="display:none;">
+              <div style="display:flex;align-items:center;gap:8px;"><div class="section-title">Payouts</div>
+                <button class="btn btn-sm" style="margin-left:auto;" onclick="payoutsExportCsv()">Export CSV</button></div>
+              <div id="rpt-po-summary" style="font-size:13px;margin:-4px 0 8px;"></div>
+              <div class="card" style="overflow-x:auto;margin-bottom:20px;">
+                <table>
+                  <thead id="rpt-po-head"></thead>
+                  <tbody id="rpt-po-body"></tbody>
+                </table>
+              </div>
+            </div>
             <div class="rpt-block" data-block="fleet_kpis" style="display:none;">
               <div id="rpt-fl-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px;"></div>
             </div>
@@ -8972,17 +8993,17 @@ let rptCurrency = null;
 let rptCharts = {};
 let rptLayout = null;
 const RPT_FLEET_BLOCKS = ['fleet_kpis','fleet_kwh_vehicle','fleet_cost_vehicle','fleet_kwh_day','fleet_model','fleet_avg','fleet_hour','fleet_weekday','fleet_site','fleet_table','fleet_idle'];
-const RPT_BASE_BLOCKS = ['kpis','fx_margin','revenue_chart','kwh_chart','paymethod_chart','weekday_chart','cashenergy_chart','bysite_table'];
+const RPT_BASE_BLOCKS = ['kpis','fx_margin','revenue_chart','kwh_chart','paymethod_chart','weekday_chart','cashenergy_chart','bysite_table','payout_owed','payout_history'];
 const RPT_ALL_BLOCKS = [...RPT_BASE_BLOCKS, ...RPT_FLEET_BLOCKS];
 const RPT_BLOCK_LABELS = { kpis:'Key figures', fx_margin:'FX margin earned', revenue_chart:'Revenue over time', kwh_chart:'Volume charged (kWh)',
-  paymethod_chart:'RFID vs QR code', weekday_chart:'Busiest days of the week', cashenergy_chart:'Cash vs electricity sold', bysite_table:'By site table',
+  paymethod_chart:'RFID vs QR code', weekday_chart:'Busiest days of the week', cashenergy_chart:'Cash vs electricity sold', bysite_table:'By site table', payout_owed:'Payouts: still owed to clients', payout_history:'Payouts',
   fleet_kpis:'Fleet: key figures', fleet_kwh_vehicle:'Fleet: kWh per vehicle', fleet_cost_vehicle:'Fleet: cost per vehicle', fleet_kwh_day:'Fleet: kWh per day',
   fleet_model:'Fleet: kWh per model', fleet_avg:'Fleet: average kWh per charge', fleet_hour:'Fleet: charge start hours', fleet_weekday:'Fleet: kWh by weekday',
   fleet_site:'Fleet: kWh per site', fleet_table:'Fleet: vehicle table + CSV', fleet_idle:'Fleet: vehicles without charges' };
 
 function rptAvailableBlocks(){
   const isAdmin = currentStaff && currentStaff.role === 'plugndrive_admin';
-  return RPT_ALL_BLOCKS.filter(b => (isAdmin || b !== 'fx_margin') && (fleetAllowed() || !RPT_FLEET_BLOCKS.includes(b)));
+  return RPT_ALL_BLOCKS.filter(b => (isAdmin || (b !== 'fx_margin' && b !== 'payout_owed')) && (fleetAllowed() || !RPT_FLEET_BLOCKS.includes(b)));
 }
 // Without a saved choice, key figures come first. With Fleet Control, the fleet key figures sit right below them; the other fleet blocks stay off and are picked in Customize.
 function rptDefaultOrder(){
@@ -9004,7 +9025,7 @@ function applyRptLayout(){
     if(el) el.style.display = 'none';
   });
 }
-const RPT_BLOCK_GROUP = { kpis:'Revenue', fx_margin:'Revenue', revenue_chart:'Revenue', bysite_table:'Revenue', kwh_chart:'Usage', paymethod_chart:'Usage', weekday_chart:'Usage', cashenergy_chart:'Usage' };
+const RPT_BLOCK_GROUP = { kpis:'Revenue', fx_margin:'Revenue', revenue_chart:'Revenue', bysite_table:'Revenue', payout_owed:'Payouts', payout_history:'Payouts', kwh_chart:'Usage', paymethod_chart:'Usage', weekday_chart:'Usage', cashenergy_chart:'Usage' };
 function rptBlockGroup(k){ return RPT_BLOCK_GROUP[k] || 'Fleet'; }
 function rptRowHtml(key, on){
   return `<div class="rc-row${on?'':' off'}" data-key="${key}">
@@ -9161,6 +9182,7 @@ async function loadReporting(){
   renderRptForCurrency();
   applyRptLayout();
   rptFleetRefresh(clientId, from, to);
+  rptPayoutsRefresh(clientId, from, to);
 }
 
 function renderRptCurrencyTabs(currencies){
@@ -9399,6 +9421,71 @@ function fleetExportCsv(kind){
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
   a.download = 'fleet-' + kind + '-' + (document.getElementById('rpt-from').value || 'all') + '_' + (document.getElementById('rpt-to').value || 'now') + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+// ---------- Payout reports ----------
+let rptPayoutRows = [], rptPayoutSeq = 0;
+function payoutDay(v){ return v ? String(v).slice(0, 10) : '-'; }
+async function rptPayoutsRefresh(clientId, from, to){
+  const seq = ++rptPayoutSeq;
+  const isAdmin = isPndAdmin();
+  const owedBody = document.getElementById('rpt-po-owed-body');
+  const hist = document.querySelector('.rpt-block[data-block="payout_history"]');
+  const sumEl = document.getElementById('rpt-po-summary');
+  try {
+    if(isAdmin && owedBody){
+      const { data, error } = await sb.rpc('report_payouts_owed');
+      if(seq !== rptPayoutSeq) return;
+      if(error) throw error;
+      const rows = (data || []).filter(r => !clientId || r.client_id === clientId);
+      owedBody.innerHTML = rows.length ? rows.map(r => {
+        const how = r.paused ? 'Paused' : (r.bank ? 'Automatic' : 'By hand (no bank account)');
+        return `<tr><td><b>${escHtml(r.name)}</b></td><td>${escHtml(r.currency)}</td><td>${fmtMoney(r.net, r.currency)}</td><td>${payoutDay(r.oldest)}</td><td>${payoutDay(r.last_payout || r.last_settled)}</td><td>${how}</td></tr>`;
+      }).join('') + (() => {
+        const tot = {}; rows.forEach(r => { tot[r.currency] = (tot[r.currency] || 0) + Number(r.net || 0); });
+        return Object.keys(tot).sort().map(c => `<tr style="font-weight:700;"><td>Total</td><td>${escHtml(c)}</td><td>${fmtMoney(tot[c], c)}</td><td></td><td></td><td></td></tr>`).join('');
+      })() : '<tr><td colspan="6" class="empty">Nothing is owed to clients right now.</td></tr>';
+    }
+    const { data, error } = await sb.rpc('report_payouts', { p_from: from, p_to: to, p_client: isAdmin ? clientId : null });
+    if(seq !== rptPayoutSeq) return;
+    if(error){
+      if(/Not authorized/i.test(error.message || '')){ if(hist) hist.style.display = 'none'; return; }
+      throw error;
+    }
+    rptPayoutRows = data || [];
+    document.getElementById('rpt-po-head').innerHTML = '<tr><th>Date</th>' + (isAdmin ? '<th>Client</th>' : '') + '<th>Type</th><th>Period covered</th><th>Owed</th><th>Fee</th><th>Paid</th><th>Status</th><th>Reference</th></tr>';
+    document.getElementById('rpt-po-body').innerHTML = rptPayoutRows.length ? rptPayoutRows.map(r => {
+      const st = r.kind === 'manual' ? 'Settled by hand' : (PAYOUT_STATUS[r.status] || r.status);
+      const why = r.reason ? ` <span style="color:var(--text-muted);font-size:11px;">(${escHtml(r.reason)})</span>` : '';
+      return `<tr><td>${payoutDay(r.at)}</td>${isAdmin ? `<td>${escHtml(r.client)}</td>` : ''}<td>${r.kind === 'manual' ? 'Manual' : 'Automatic'}</td><td>${payoutDay(r.period_from)} to ${payoutDay(r.period_to)}</td><td>${fmtMoney(r.net, r.currency)}</td><td>${Number(r.fee) > 0 ? fmtMoney(r.fee, r.currency) : '-'}</td><td><b>${fmtMoney(r.amount, r.currency)}</b></td><td>${escHtml(st)}${why}</td><td>${r.reference ? escHtml(r.reference) : '-'}</td></tr>`;
+    }).join('') : `<tr><td colspan="${isAdmin ? 9 : 8}" class="empty">No payout in this period.</td></tr>`;
+    // A client also sees what is still to be paid to them.
+    if(sumEl) sumEl.textContent = '';
+    if(!isAdmin && currentStaff && currentStaff.client_id && sumEl){
+      const led = await sb.rpc('client_ledger_status', { p_client_id: currentStaff.client_id });
+      if(seq !== rptPayoutSeq) return;
+      if(!led.error && led.data){
+        const b = (led.data.balances || []).filter(x => Number(x.net) !== 0);
+        sumEl.innerHTML = b.length ? 'Still to be paid to you: ' + b.map(x => '<b>' + fmtMoney(x.net, x.currency) + '</b>').join(' and ') + (led.data.first_unsettled_date ? ' (sales since ' + payoutDay(led.data.first_unsettled_date) + ')' : '') + '.' : 'Nothing is waiting to be paid to you.';
+      }
+    }
+  } catch(e){
+    if(seq !== rptPayoutSeq) return;
+    const msg = 'Could not load the payouts: ' + ((e && e.message) || 'try again');
+    if(owedBody && isAdmin) owedBody.innerHTML = `<tr><td colspan="6" class="empty">${escHtml(msg)}</td></tr>`;
+    const body = document.getElementById('rpt-po-body'); if(body) body.innerHTML = `<tr><td colspan="9" class="empty">${escHtml(msg)}</td></tr>`;
+  }
+}
+function payoutsExportCsv(){
+  const isAdmin = isPndAdmin();
+  const head = ['Date', ...(isAdmin ? ['Client'] : []), 'Type', 'Period from', 'Period to', 'Owed', 'Fee', 'Paid', 'Currency', 'Status', 'Reference', ...(isAdmin ? ['Failure reason'] : [])];
+  const body = rptPayoutRows.map(r => [payoutDay(r.at), ...(isAdmin ? [r.client] : []), r.kind === 'manual' ? 'Manual' : 'Automatic', r.period_from, r.period_to,
+    Number(r.net || 0).toFixed(2), Number(r.fee || 0).toFixed(2), Number(r.amount || 0).toFixed(2), r.currency, r.kind === 'manual' ? 'Settled by hand' : (PAYOUT_STATUS[r.status] || r.status), r.reference || '', ...(isAdmin ? [r.reason || ''] : [])]);
+  const csv = '\ufeff' + [head, ...body].map(l => l.map(fleetCsvCell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = 'payouts-' + (document.getElementById('rpt-from').value || 'all') + '_' + (document.getElementById('rpt-to').value || 'now') + '.csv';
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 
