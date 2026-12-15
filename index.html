@@ -1391,12 +1391,13 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
       <!-- REPORTING (both admin and client_admin; admin gets a client picker) -->
       <div class="page" id="page-reporting">
         <div class="filters">
-          <select id="rpt-client-select" style="display:none;" onchange="loadReporting()"></select>
-          <input type="date" id="rpt-from">
-          <input type="date" id="rpt-to">
-          <button class="btn btn-sm" onclick="applyRptPreset(30)">Last 30 days</button>
+          <select id="rpt-client-select" style="display:none;" onchange="rptClientChanged()"></select>
+          <select id="rpt-period" onchange="applyRptPeriod(this.value)" title="Periods follow South African time"></select>
+          <input type="date" id="rpt-from" onchange="rptDatesEdited()">
+          <input type="date" id="rpt-to" onchange="rptDatesEdited()">
           <button class="btn btn-primary btn-sm" onclick="loadReporting()">Apply</button>
         </div>
+        <div id="rpt-period-note" style="font-size:12px;color:var(--text-muted);margin-top:6px;"></div>
         <div style="display:flex;gap:8px;align-items:center;margin:14px 0;">
           <div id="rpt-currency-tabs" style="display:flex;gap:8px;"></div>
           <button class="btn btn-sm" style="margin-left:auto;" onclick="openRptCustomize()">Customize</button>
@@ -2059,6 +2060,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
               <tr><td style="color:var(--text-muted);">Address</td><td id="cl-address" style="text-align:right;"></td></tr>
               <tr><td style="color:var(--text-muted);">Revenue share</td><td id="cl-revshare" style="text-align:right;"></td></tr>
               <tr><td style="color:var(--text-muted);">Client since</td><td id="cl-since" style="text-align:right;"></td></tr>
+              <tr><td style="color:var(--text-muted);" title="The month this client's financial year starts. Reports use it for This fiscal year and Last fiscal year.">Fiscal year starts</td><td style="text-align:right;"><select id="cl-fiscal" onchange="saveFiscalMonth(this)"></select></td></tr>
               <tr><td style="color:var(--text-muted);" title="Lets this client add operators who take cash/Mpesa top-ups on site. Off by default — only turn this on for a client you trust to handle cash, since it's the only situation that can create a roaming debt between clients.">Cash recharges</td><td style="text-align:right;">
                 <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
                   <input type="checkbox" class="tg" id="cl-cash-recharges" onchange="toggleClientCashRecharges(this.checked)">
@@ -2943,6 +2945,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
             <tr><td style="color:var(--text-muted);">Email</td><td id="stg-email" style="text-align:right;"></td></tr>
             <tr><td style="color:var(--text-muted);">Address</td><td id="stg-address" style="text-align:right;"></td></tr>
             <tr><td style="color:var(--text-muted);">Client since</td><td id="stg-since" style="text-align:right;"></td></tr>
+            <tr><td style="color:var(--text-muted);" title="The month your financial year starts. Reports use it for This fiscal year and Last fiscal year.">Fiscal year starts</td><td style="text-align:right;"><select id="stg-fiscal" onchange="saveFiscalMonth(this)"></select></td></tr>
             <tr><td style="color:var(--text-muted);">Total sites</td><td id="stg-sites" style="text-align:right;"></td></tr>
             <tr><td style="color:var(--text-muted);">Total chargers</td><td id="stg-chargers" style="text-align:right;"></td></tr>
             <tr><td style="color:var(--text-muted);">Plug n Drive commission</td><td id="stg-commission" style="text-align:right;"></td></tr>
@@ -3641,7 +3644,7 @@ body.display-mode .content{padding:26px 34px;pointer-events:none;user-select:non
     <div class="drill-sum" id="drill-sum"></div>
     <div class="drill-body"><table><thead id="drill-head"></thead><tbody id="drill-body"></tbody></table></div>
     <div class="drill-foot"><span id="drill-count"></span><button class="btn btn-sm" type="button" id="drill-more" onclick="drillMore()" style="display:none;">Load more</button>
-      <span style="margin-left:auto;">Times are South African time. The reports count days in UTC.</span>
+      <span style="margin-left:auto;">Times and days are South African time.</span>
       <button class="btn btn-sm" type="button" onclick="drillExportCsv()">Export CSV</button></div>
   </div>
 </div>
@@ -5105,7 +5108,7 @@ function describeCommission(cl){
   // is negotiated — payouts are never paused while that happens.
   return `0% <span style="color:var(--red, #c0392b);">(previous ${cl.commissionRate}% deal ended ${end} — not renegotiated)</span>`;
 }
-function mapClient(c){ return {id:c.id, name:c.name, businessType:c.business_type, contactName:c.contact_name, contactPhone:c.contact_phone, contactEmail:c.contact_email, address:c.address, commissionRate:c.commission_rate, commissionStartDate:c.commission_start_date, commissionDurationMonths:c.commission_duration_months, contractStart:c.contract_start_date, payoutBankCode:c.payout_bank_code, payoutBankName:c.payout_bank_name, payoutAccountNumber:c.payout_account_number, payoutAccountName:c.payout_account_name, paystackRecipientCode:c.paystack_recipient_code, paystackConnectedAt:c.paystack_connected_at, cashRecharges:c.cash_recharges_enabled, guestAccess:c.guest_access_enabled,billingDemo:!!c.billing_demo, accountType:c.account_type, accountStatus:c.account_status, plan:c.plan, trialStartedAt:c.trial_started_at, trialEndsAt:c.trial_ends_at, declaredChargers:c.declared_chargers, declaredModel:c.declared_charger_model, ocpp16jAnswer:c.ocpp16j_answer, signupCountry:c.signup_country, subscriptionStatus:c.subscription_status, paidUntil:c.paid_until, closedAt:c.closed_at, payoutPaused:!!c.payout_paused}; }
+function mapClient(c){ return {id:c.id, name:c.name, businessType:c.business_type, contactName:c.contact_name, contactPhone:c.contact_phone, contactEmail:c.contact_email, address:c.address, commissionRate:c.commission_rate, commissionStartDate:c.commission_start_date, commissionDurationMonths:c.commission_duration_months, contractStart:c.contract_start_date, payoutBankCode:c.payout_bank_code, payoutBankName:c.payout_bank_name, payoutAccountNumber:c.payout_account_number, payoutAccountName:c.payout_account_name, paystackRecipientCode:c.paystack_recipient_code, paystackConnectedAt:c.paystack_connected_at, cashRecharges:c.cash_recharges_enabled, guestAccess:c.guest_access_enabled,billingDemo:!!c.billing_demo, accountType:c.account_type, accountStatus:c.account_status, plan:c.plan, trialStartedAt:c.trial_started_at, trialEndsAt:c.trial_ends_at, declaredChargers:c.declared_chargers, declaredModel:c.declared_charger_model, ocpp16jAnswer:c.ocpp16j_answer, signupCountry:c.signup_country, subscriptionStatus:c.subscription_status, paidUntil:c.paid_until, closedAt:c.closed_at, payoutPaused:!!c.payout_paused, fiscalStartMonth:c.fiscal_year_start_month||3}; }
 
 async function loadAll(){
   const [locRes, chgRes, sesRes, rfidRes, userRes, tarRes, clientRes] = await Promise.all([
@@ -8204,6 +8207,7 @@ function openClient(id, opts){
   document.getElementById('cl-address').textContent = cl.address || '-';
   document.getElementById('cl-revshare').innerHTML = describeCommission(cl);
   document.getElementById('cl-since').textContent = cl.contractStart || '-';
+  fillFiscalSelect('cl-fiscal', cl.fiscalStartMonth);
   document.getElementById('cl-cash-recharges').checked = !!cl.cashRecharges;
   document.getElementById('cl-cash-recharges-label').textContent = cl.cashRecharges ? 'Enabled' : 'Disabled';
   document.getElementById('cl-guest-access').checked = !!cl.guestAccess;
@@ -9142,13 +9146,108 @@ async function saveRptCustomize(){
   if(fleetWanted() && !rptFleetRows) loadReporting();   // fleet figures were not fetched until a fleet block was chosen
 }
 
-function applyRptPreset(days){
-  const to = new Date();
-  const from = new Date(); from.setDate(from.getDate() - days);
-  document.getElementById('rpt-from').value = from.toISOString().slice(0,10);
-  document.getElementById('rpt-to').value = to.toISOString().slice(0,10);
-  loadReporting();
+// ---- Report periods (South African time, UTC+2, no daylight saving) ----
+const RPT_PERIODS = [
+  ['today','Today'],['yesterday','Yesterday'],['last7','Last 7 days'],['last30','Last 30 days'],
+  ['thisweek','This week'],['lastweek','Last week'],['thislastweek','This and last week'],
+  ['thismonth','This month'],['lastmonth','Last month'],['thislastmonth','This and last month'],
+  ['thisquarter','This quarter'],['lastquarter','Last quarter'],
+  ['thisyear','This year'],['lastyear','Last year'],['thislastyear','This and last year'],
+  ['thisfy','This fiscal year'],['lastfy','Last fiscal year'],['thislastfy','This and last fiscal year'],
+  ['custom','Custom']
+];
+const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function fillFiscalSelect(id, val){
+  const el = document.getElementById(id); if(!el) return;
+  el.innerHTML = MONTH_NAMES.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');
+  el.value = String(val || 3);
+  el.dataset.prev = el.value;
 }
+async function saveFiscalMonth(sel){
+  const m = parseInt(sel.value, 10);
+  const isDetail = sel.id === 'cl-fiscal';
+  const clientId = isDetail ? currentClientId : (clients[0] && clients[0].id);
+  const { error } = await sb.rpc('set_client_fiscal_start', { p_client: clientId || null, p_month: m });
+  if(error){ toastErr(error.message || 'Could not save the fiscal year.'); sel.value = sel.dataset.prev || '3'; return; }
+  const cl = clients.find(c=>c.id===clientId); if(cl) cl.fiscalStartMonth = m;
+  sel.dataset.prev = String(m);
+  toast('Fiscal year now starts in ' + MONTH_NAMES[m-1]);
+}
+function sastToday(){ const d = new Date(Date.now() + 2*3600*1000); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
+function isoDay(d){ return d.toISOString().slice(0,10); }
+function addDays(d,n){ return new Date(d.getTime() + n*86400000); }
+function monthStart(y,m){ return new Date(Date.UTC(y,m,1)); }          // m is 0-based and may overflow
+function dayBefore(y,m){ return addDays(new Date(Date.UTC(y,m,1)),-1); }
+function rptFiscalMonth(){
+  if(isPndAdmin()){
+    const id = document.getElementById('rpt-client-select').value;
+    const cl = id ? clients.find(c=>c.id===id) : null;
+    return { month: (cl && cl.fiscalStartMonth) || 3, fromClient: !!cl };
+  }
+  return { month: (clients[0] && clients[0].fiscalStartMonth) || 3, fromClient: true };
+}
+// Pure: returns {from,to} as YYYY-MM-DD. `today` is a UTC-midnight Date holding the South African day.
+function rptPeriodRange(key, today, fyMonth){
+  const y = today.getUTCFullYear(), m = today.getUTCMonth(), dow = (today.getUTCDay()+6)%7;   // Monday = 0
+  const wkStart = addDays(today, -dow);
+  const q = Math.floor(m/3);
+  const fyY = (m+1) >= fyMonth ? y : y-1;                              // calendar year in which the current fiscal year started
+  const fyStart = monthStart(fyY, fyMonth-1), prevFyStart = monthStart(fyY-1, fyMonth-1);
+  const R = (a,b)=>({from:isoDay(a), to:isoDay(b)});
+  switch(key){
+    case 'today': return R(today,today);
+    case 'yesterday': return R(addDays(today,-1),addDays(today,-1));
+    case 'last7': return R(addDays(today,-6),today);
+    case 'last30': return R(addDays(today,-29),today);
+    case 'thisweek': return R(wkStart,today);
+    case 'lastweek': return R(addDays(wkStart,-7),addDays(wkStart,-1));
+    case 'thislastweek': return R(addDays(wkStart,-7),today);
+    case 'thismonth': return R(monthStart(y,m),today);
+    case 'lastmonth': return R(monthStart(y,m-1),dayBefore(y,m));
+    case 'thislastmonth': return R(monthStart(y,m-1),today);
+    case 'thisquarter': return R(monthStart(y,q*3),today);
+    case 'lastquarter': return R(monthStart(y,q*3-3),dayBefore(y,q*3));
+    case 'thisyear': return R(monthStart(y,0),today);
+    case 'lastyear': return R(monthStart(y-1,0),dayBefore(y,0));
+    case 'thislastyear': return R(monthStart(y-1,0),today);
+    case 'thisfy': return R(fyStart,today);
+    case 'lastfy': return R(prevFyStart,addDays(fyStart,-1));
+    case 'thislastfy': return R(prevFyStart,today);
+  }
+  return null;
+}
+function fmtDayLong(iso){ const d = new Date(iso+'T00:00:00Z'); return d.getUTCDate()+' '+MONTH_NAMES[d.getUTCMonth()].slice(0,3)+' '+d.getUTCFullYear(); }
+function rptPeriodNote(key){
+  const from = document.getElementById('rpt-from').value, to = document.getElementById('rpt-to').value;
+  const el = document.getElementById('rpt-period-note'); if(!el) return;
+  let t = (from && to) ? fmtDayLong(from)+' to '+fmtDayLong(to) : '';
+  if(/fy$/.test(key||'')){
+    const f = rptFiscalMonth();
+    t += ' · Fiscal year starts in '+MONTH_NAMES[f.month-1] + (f.fromClient ? '' : ' (default, choose a client to use theirs)');
+  }
+  el.textContent = t ? t + ' · South African time' : '';
+}
+function rptInitPeriodSelect(){
+  const sel = document.getElementById('rpt-period'); if(!sel || sel.options.length) return;
+  sel.innerHTML = RPT_PERIODS.map(p=>`<option value="${p[0]}">${p[1]}</option>`).join('');
+  sel.value = 'last30';
+}
+function applyRptPeriod(key, noLoad){
+  rptInitPeriodSelect();
+  const sel = document.getElementById('rpt-period'); sel.value = key;
+  if(key !== 'custom'){
+    const r = rptPeriodRange(key, sastToday(), rptFiscalMonth().month);
+    if(r){ document.getElementById('rpt-from').value = r.from; document.getElementById('rpt-to').value = r.to; }
+  }
+  rptPeriodNote(key);
+  if(!noLoad) loadReporting();
+}
+function rptDatesEdited(){ rptInitPeriodSelect(); document.getElementById('rpt-period').value = 'custom'; rptPeriodNote('custom'); }
+function rptClientChanged(){
+  const key = (document.getElementById('rpt-period')||{}).value;
+  if(/fy$/.test(key||'')){ applyRptPeriod(key); } else { loadReporting(); }
+}
+function applyRptPreset(days){ applyRptPeriod(days === 30 ? 'last30' : 'last7'); }
 
 async function renderReporting(){
   if(rptLayout === null){
@@ -9164,8 +9263,9 @@ async function renderReporting(){
     sel.style.display = 'none';
   }
   if(!document.getElementById('rpt-from').value){
-    applyRptPreset(30); // also calls loadReporting()
+    applyRptPeriod('last30'); // also calls loadReporting()
   } else {
+    rptInitPeriodSelect();
     await loadReporting();
   }
 }
@@ -13532,6 +13632,7 @@ function renderSettings(){
   document.getElementById('stg-address').textContent = cl.address || '-';
   document.getElementById('stg-since').textContent = cl.contractStart || '-';
   document.getElementById('stg-commission').innerHTML = describeCommission(cl);
+  fillFiscalSelect('stg-fiscal', cl.fiscalStartMonth);
 
   const sites = locations.filter(l=>l.clientId===cl.id);
   const totalChargers = sites.reduce((sum, s) => sum + chargers.filter(c=>{ const root=rootOf(c.locationId); return root && root.id===s.id; }).length, 0);
